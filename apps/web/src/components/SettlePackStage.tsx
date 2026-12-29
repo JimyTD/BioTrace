@@ -23,6 +23,7 @@ export function SettlePackStage({
   photoAlt = "",
   rarity = null,
   onRevealed,
+  openAction,
 }: SettleStageProps) {
   const revealing = phase === "revealing";
   // 揭示中仍占封缄窗位；勿挂 is-open，否则会与展出 inset 抢样式
@@ -37,24 +38,33 @@ export function SettlePackStage({
   }, [revealing, onRevealed]);
 
   return (
-    <div
-      className={`settle-stage ${stageMode}${revealing ? " is-revealing" : ""}`}
-      style={{ "--reveal-ms": `${REVEAL_MS}ms` } as CSSProperties}
-    >
-      {/* 零件一次渲全，哪一段亮、摆在哪都由 CSS 按阶段类名定。
-          见 docs/features/皮肤主题.md §2.3 */}
-      <img className="settle-pack-bg" src={settlePackBgUrl()} alt="" />
+    <>
+      <div
+        className={`settle-stage ${stageMode}${revealing ? " is-revealing" : ""}`}
+        style={{ "--reveal-ms": `${REVEAL_MS}ms` } as CSSProperties}
+      >
+        {/* 零件一次渲全，哪一段亮、摆在哪都由 CSS 按阶段类名定。
+            见 docs/features/皮肤主题.md §2.3 */}
+        <img className="settle-pack-bg" src={settlePackBgUrl()} alt="" />
 
-      <div className="settle-photo-mat">
-        <div className="settle-photo-window">
-          <img className="settle-photo-img" src={photoUrl} alt={photoAlt} />
+        <div className="settle-photo-mat">
+          <div className="settle-photo-window">
+            <img className="settle-photo-img" src={photoUrl} alt={photoAlt} />
+          </div>
+          <img className="settle-photo-frame" src={settlePhotoFrameUrl()} alt="" />
         </div>
-        <img className="settle-photo-frame" src={settlePhotoFrameUrl()} alt="" />
+
+        <img className="settle-pack-shell" src={settlePackSealedUrl()} alt="" />
+
+        {rarity ? <RaritySeal rarity={rarity} /> : null}
       </div>
-
-      <img className="settle-pack-shell" src={settlePackSealedUrl()} alt="" />
-
-      {rarity ? <RaritySeal rarity={rarity} /> : null}
-    </div>
+      {openAction && (
+        <div className="settle-actions">
+          <button className="btn" type="button" disabled={!openAction.onOpen} onClick={openAction.onOpen}>
+            {openAction.label}
+          </button>
+        </div>
+      )}
+    </>
   );
 }

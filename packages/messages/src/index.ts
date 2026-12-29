@@ -16,7 +16,7 @@ export const defaultLocale: Locale = "zh";
  * 服务端不调 setMessageVoice，恒为 default。
  *
  * 两张表在 voices/ 下，一个皮肤一张，由 THEME_META 指过来：
- * · clear    —— 清透：沿用改造前的老文案（请过目 / 正在显影… / 收下）
+ * · clear    —— 随行影集：沿用改造前的老文案（请过目 / 正在显影… / 收下）
  * · daylight —— 日光图版：拆封与图版语汇（启封 / 启封中… / 入册 / 入册中… / 定名图版）
  * 没表的皮肤走基础表；将来再加皮肤就再加一张表（不是改这个联合类型以外的地方）。
  */

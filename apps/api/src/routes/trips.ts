@@ -88,6 +88,7 @@ async function loadTripObsSummary(tripIds: string[]) {
     columns: {
       tripId: true,
       displayPath: true,
+      status: true,
       capturedAt: true,
       createdAt: true,
       locationLabel: true,
@@ -95,7 +96,7 @@ async function loadTripObsSummary(tripIds: string[]) {
     },
   });
   for (const obs of obsRows) {
-    if (!coverByTrip.has(obs.tripId)) {
+    if (obs.status !== "analyzing" && obs.status !== "pending_settle" && !coverByTrip.has(obs.tripId)) {
       coverByTrip.set(obs.tripId, observationDisplayUrl(obs.displayPath));
     }
     const list = obsByTrip.get(obs.tripId) ?? [];

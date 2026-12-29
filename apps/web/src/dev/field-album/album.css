@@ -1,0 +1,150 @@
+.fa-album { padding-bottom: 30px; }
+.fa-cover {
+  position: relative;
+  isolation: isolate;
+  background: var(--fa-green);
+  color: var(--fa-paper);
+  height: clamp(134px, 41vw, 204px);
+  display: grid;
+  align-items: end;
+  padding: 20px 22px;
+}
+.fa-cover img, .fa-cover::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+.fa-cover img { object-fit: cover; object-position: 50% 42%; }
+.fa-cover::after {
+  content: "";
+  background: linear-gradient(180deg, transparent 11%, rgb(8 26 18 / .11) 30%, rgb(7 23 17 / .78)),
+    linear-gradient(90deg, rgb(10 27 19 / .28), transparent 78%);
+}
+.fa-cover h1 {
+  font: bold 27px/1.35 var(--fa-serif);
+  margin: 0;
+  letter-spacing: .08em;
+  text-shadow: 0 1px 8px #122f2666;
+}
+.fa-cover p {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin: 8px 0 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+}
+.fa-cover p span { width: 1px; height: 10px; margin: 0 6px; background: currentColor; opacity: .5; }
+.fa-album-head, .fa-album-head > div { display: flex; align-items: center; }
+.fa-album-head {
+  justify-content: space-between;
+  margin: 12px 13px 9px 20px;
+}
+.fa-album-head h2 { margin: 0; font: 650 19px/1.4 var(--font-sans); }
+.fa-album-head span { font-size: 12px; color: var(--fa-muted); margin-left: 12px; }
+.fa-album-head button {
+  position: relative;
+  width: 42px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--fa-muted);
+}
+.fa-album-head button[aria-pressed=true] { color: var(--fa-green); }
+.fa-album-head button[aria-pressed=true]::before {
+  content: "";
+  position: absolute;
+  inset: 4px 3px;
+  background: var(--fa-soft);
+  border-radius: 11px;
+}
+.fa-album-head svg { position: relative; }
+.fa-prints {
+  list-style: none;
+  padding: 0 18px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 20px 15px;
+}
+.fa-prints.wide { grid-template-columns: minmax(0,1fr); }
+.fa-prints li { container-type: inline-size; }
+.fa-tile {
+  display: block;
+  width: 100%;
+  padding: 5.1cqw 5.1cqw clamp(10px, 5.5cqw, 18px);
+  background: var(--fa-paper);
+  border-radius: 4px;
+  text-align: left;
+  color: var(--fa-ink);
+  box-shadow: var(--fa-shadow);
+  position: relative;
+  transition: translate .22s, box-shadow .22s;
+}
+.fa-tile-image {
+  display: grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--fa-soft);
+}
+.fa-tile-image img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.fa-print-label, .fa-print-mark {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.fa-print-label { margin-block: clamp(8px, 4.7cqw, 14px) 6px; }
+.fa-print-label strong {
+  font: 700 clamp(15px, 9cqw, 22px)/1.4 var(--fa-serif);
+  letter-spacing: .06em;
+}
+.fa-print-mark {
+  font: 11px/1.25 var(--fa-mono);
+  color: var(--fa-muted);
+}
+.fa-print-mark span span { margin-left: 7px; }
+.fa-tile.pending { color: var(--fa-green); }
+.fa-tile.pending .fa-tile-image {
+  position: relative;
+  background: radial-gradient(ellipse at 31% 24%,#42685b, #193e36 54%,#102c29);
+  outline: 1px solid #f4d89980;
+  outline-offset: -6px;
+  color: #ffe1a0;
+}
+.fa-tile.pending .engraving { width: 86%; height: 86%; filter: drop-shadow(0 1px 0 #2e321d); }
+.fa-tile.pending .fa-tile-image::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+  background: linear-gradient(115deg, transparent 37%, #fff8bc55 49%, transparent 56%) 100% 50% / 300% 100%;
+  mix-blend-mode: screen;
+  animation: foilDrift 6.5s ease-in-out infinite;
+}
+@keyframes foilDrift { 0%,12% { background-position-x: 100%; } 54%,100% { background-position-x: 0%; } }
+.fa-endprint { display: grid; align-items: stretch; }
+.fa-endprint button {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 7px;
+  color: var(--fa-muted);
+  font-size: 12px;
+  line-height: 1.85;
+  border-block: 1px solid var(--fa-rule);
+}
+.fa-endprint strong { font: 600 15px var(--fa-serif); color: var(--fa-green); }
+.fa-endprint .fa-snail { font-size: 23px; }
+@container (max-width:148px) {
+  .fa-print-mark span span { display: none; }
+}
+@media (hover:hover) {
+  .fa-tile:hover { translate: 0 -3px; box-shadow: var(--fa-lift); }
+}

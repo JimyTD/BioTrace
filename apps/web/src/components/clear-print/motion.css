@@ -1,0 +1,122 @@
+.bt-print.sealed .paper-tilt { animation: breathe 5.8s ease-in-out infinite; }
+@keyframes breathe {
+  0%,100% { translate: 0 -.5%; rotate: -.35deg; }
+  50% { translate: 0 1%; rotate: .45deg; }
+}
+.bt-print .paper-face { transition: transform .24s ease-out; }
+.bt-print.sealed:active .paper-face { transform: scale(.973) translateY(1%); transition-duration: .09s; }
+.bt-print.sealed .emulsion, .bt-print.sealed .negative { opacity: 1; }
+.bt-print.sealed .exposure { filter: blur(14px) saturate(.68); transform: scale(1.18); }
+.bt-print.sealed .species, .bt-print.sealed .seal, .bt-print.sealed .foil-rim, .bt-print.sealed .diffraction,
+.bt-print.sealed .glitter, .bt-print.sealed .photo-light, .bt-print.grade-N.open .varnish { opacity: 0; }
+.bt-print.sealed .varnish { opacity: calc(.29 + var(--shine) * .5); }
+.bt-print.sealed .negative::after, .bt-print.revealing .negative::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(113deg, transparent 41%, #fff8d486 47%, #fff9de 50%, #fff9de40 55%, transparent 61%) 110% 50% / 320% 100%;
+  mix-blend-mode: overlay;
+  animation: catchLight 5.8s ease-in-out infinite;
+}
+@keyframes catchLight {
+  0%,15% { background-position-x: 110%; }
+  59%,100% { background-position-x: -10%; }
+}
+.bt-print:not(.sealed) .sheet-left { transform: rotate(-12deg) translate(-4%, .6%); }
+.bt-print:not(.sealed) .sheet-right { transform: rotate(10deg) translate(4%, .6%); }
+.bt-print .sheet { transition: transform .8s cubic-bezier(.16,.8,.26,1.12); }
+.bt-print:not(.sealed) .paper-lift { transform: rotateZ(-1.4deg); }
+.bt-print:not(.sealed) .species { transform: translateY(-2.5cqw); }
+.bt-print:not(.sealed) .negative, .bt-print:not(.sealed) .emulsion,
+.bt-print:not(.sealed) .manufacturer, .bt-print:not(.sealed) .barcode { opacity: 0; }
+.bt-print.revealing .paper-lift { animation: printLift var(--duration) cubic-bezier(.23,.75,.3,1) both; }
+@keyframes printLift {
+  0% { transform: translateY(var(--pull, 0%)) rotateZ(-3deg); }
+  21% { transform: translate3d(0,-6%,19cqw) rotateZ(2.2deg) rotateX(-10deg) rotateY(10deg); }
+  54% { transform: translate3d(0,-3%,12cqw) rotateZ(-2.2deg) rotateX(3deg) rotateY(-9deg); }
+  78% { transform: translate3d(0,-1.5%,7cqw) rotateZ(-1deg); }
+  85% { transform: translate3d(0,1%,-1cqw) rotateZ(-1.5deg); }
+  91% { transform: translateY(-.65%) rotateZ(-1.3deg); }
+  100% { transform: rotateZ(-1.4deg); }
+}
+.bt-print.revealing .manufacturer, .bt-print.revealing .barcode { animation: vanish .38s ease-out both; }
+.bt-print.revealing .negative { animation: vanish calc(var(--duration) * .32) ease-in both; }
+@keyframes vanish {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.bt-print.revealing .wings { animation: takeFlight calc(var(--duration) * .36) both; }
+.bt-print.revealing :is(.right-wing,.left-wing) { animation: unfurl calc(var(--duration) * .18) ease-in-out 2; }
+.bt-print.revealing .orbit { animation: openLens calc(var(--duration) * .34) both; }
+@keyframes takeFlight {
+  0% { transform: none; }
+  100% { transform: translateY(-22%) scale(1.44); }
+}
+@keyframes unfurl { 50% { transform: scaleX(.34); } }
+@keyframes openLens { to { transform: rotate(36deg) scale(1.6); opacity: 0; } }
+.bt-print.revealing .emulsion { animation: clearing calc(var(--duration) * .58) ease-out both; }
+@keyframes clearing {
+  0%,26% { opacity: 1; }
+  55% { opacity: .46; }
+  100% { opacity: 0; }
+}
+.bt-print.revealing .exposure { animation: developImage calc(var(--duration) * .58) ease-out both; }
+@keyframes developImage {
+  0%,20% { filter: blur(14px) saturate(.68); transform: scale(1.18); }
+  55% { filter: blur(3px) saturate(.42) brightness(1.15); transform: scale(1.08); }
+  100% { filter: none; transform: scale(1); }
+}
+.bt-print.revealing .varnish { animation: glossPass var(--duration) ease-in-out both; }
+@keyframes glossPass {
+  0%,22% { background-position-x: 110%; opacity: .14; }
+  50% { opacity: .36; }
+  77% { background-position-x: -12%; opacity: .16; }
+  100% { background-position-x: var(--light-x); opacity: calc(.06 + var(--shine) * .57); }
+}
+.bt-print.revealing :is(.photo-light, .bt-print .glitter, .bt-print .diffraction, .bt-print .foil-rim) { animation: edgeColour var(--duration) both; }
+@keyframes edgeColour {
+  0%,38% { opacity: 0; background-position-x: 15%; }
+  63% { opacity: calc(var(--strength) * .81); background-position-x: 85%; }
+  100% { background-position-x: var(--light-x); }
+}
+.bt-print.revealing .species { animation: ink var(--duration) both; }
+@keyframes ink {
+  0%,46% { opacity: 0; filter: blur(2px); }
+  68%,100% { opacity: 1; filter: none; }
+}
+.bt-print.revealing .seal { animation: sealPress var(--duration) both; }
+@keyframes sealPress {
+  0%,72% { transform: rotate(-26deg) scale(2); opacity: 0; }
+  81% { opacity: 1; }
+  85% { transform: rotate(-10deg) scale(.86); }
+  90% { transform: rotate(-10deg) scale(1.08); }
+  96% { transform: rotate(-10deg) scale(.985); }
+  100% { transform: rotate(-10deg); opacity: 1; }
+}
+.bt-print.revealing .medal { animation: stampRing var(--duration) both; }
+@keyframes stampRing {
+  0%,84% { box-shadow: 0 0 0 .1cqw transparent; }
+  85% { box-shadow: 0 0 0 1cqw white; }
+  100% { box-shadow: 0 0 0 9cqw transparent; }
+}
+.bt-print .flecks i { opacity: 0; }
+.bt-print.revealing .flecks i {
+  position: absolute;
+  width: var(--size);
+  aspect-ratio: 1;
+  background: var(--metal-foil);
+  border-radius: 50%;
+  box-shadow: 0 0 1cqw white;
+  animation: mote calc(var(--duration) * .25) ease-out calc(var(--duration) * .55 + var(--lag)) both;
+}
+.bt-print .flecks i:nth-child(3n+1) { clip-path: polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%); }
+@keyframes mote {
+  0% { opacity: 0; transform: translate(0,0) scale(.2); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx),var(--dy)) rotate(160deg); }
+}
+.bt-print.reduced:is(.sealed, .revealing, .open) *, .bt-print.reduced:is(.sealed, .revealing, .open) *::after {
+  animation: none;
+  transition: none;
+}
+.bt-print.reduced.sealed:active .paper-face { transform: none; }

@@ -36,6 +36,7 @@ function syllablesOf(name: string): string[] {
 
 export type SpeciesIndexRow = {
   id: string;
+  sightingCount?: number;
   rowKey: string;
   href: string;
   track: "wild" | "pet";
@@ -77,6 +78,7 @@ export function wildToIndexRow(entry: CollectionEntry): SpeciesIndexRow {
     rowKey: `wild:${entry.id}`,
     href: `/collection/species/${entry.id}`,
     track: "wild",
+    sightingCount: entry.sightingCount,
     commonName: entry.commonName,
     scientificName: entry.scientificName,
     coverDisplayUrl: entry.coverDisplayUrl,
@@ -92,6 +94,7 @@ export function petToIndexRow(entry: PetCollectionEntry): SpeciesIndexRow {
     rowKey: `pet:${entry.id}`,
     href: `/collection/species/pet/${entry.id}`,
     track: "pet",
+    sightingCount: entry.sightingCount,
     commonName: entry.commonName,
     scientificName: entry.scientificName,
     coverDisplayUrl: entry.coverDisplayUrl,

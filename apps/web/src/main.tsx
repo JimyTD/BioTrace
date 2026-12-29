@@ -13,6 +13,13 @@ import "./styles.css";
 import "./components/SettleRaritySeal.css";
 import "./components/SoftEncounterSeal.css";
 import "./components/ClearRevealStage.css";
+import "./components/journey/shelf.css";
+import "./themes/field.css";
+import "./themes/field-album.css";
+import "./themes/field-observation.css";
+import "./themes/field-account.css";
+import "./themes/field-map.css";
+import "./themes/field-library.css";
 
 initTheme();
 

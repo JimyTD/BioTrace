@@ -6,6 +6,7 @@ import { t } from "@biotrace/messages";
 import { useBackClose } from "../androidBack";
 import { api } from "../api";
 import { hasValidCoords } from "../geo";
+import { getActiveTheme } from "../themes";
 import {
   DEFAULT_MAP_CENTER,
   DEFAULT_MAP_ZOOM,
@@ -17,6 +18,7 @@ import {
 } from "../map/style";
 
 export default function PinLocationPage() {
+  const photoMode = getActiveTheme() === "clear";
   const { id = "" } = useParams();
   const navigate = useNavigate();
   useBackClose(() => navigate(`/observations/${id}`));
@@ -65,6 +67,11 @@ export default function PinLocationPage() {
           if (!cancelled) setMapReady(true);
         });
         map.on("move", refreshCenter);
+        if (photoMode) {
+          map.on("click", event => {
+            map?.panTo(event.lngLat, { duration: 0 });
+          });
+        }
 
         mapRef.current = map;
         map.resize();
@@ -83,7 +90,7 @@ export default function PinLocationPage() {
       mapRef.current = null;
       setMapReady(false);
     };
-  }, [id]);
+  }, [id, photoMode]);
 
   async function confirmHere() {
     const map = mapRef.current;
@@ -102,7 +109,7 @@ export default function PinLocationPage() {
 
   return (
     <div className="pin-page">
-      <Link className="text-link pin-back" to={`/observations/${id}`}>
+      <Link hidden={photoMode} className="text-link pin-back" to={`/observations/${id}`}>
         ← {t("common.cancel")}
       </Link>
 
@@ -117,6 +124,7 @@ export default function PinLocationPage() {
         <p className="muted pin-lede">{t("detail.pinLede")}</p>
         {centerLabel ? <p className="muted pin-center-label">{centerLabel}</p> : null}
         {error ? <p className="error">{error}</p> : null}
+        <Link hidden={!photoMode} className="field-pin-cancel" to={`/observations/${id}`}>{t("common.cancel")}</Link>
         <button className="btn" type="button" disabled={!mapReady || saving} onClick={confirmHere}>
           {saving ? t("common.saving") : t("detail.pinConfirm")}
         </button>

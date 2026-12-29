@@ -1,0 +1,306 @@
+.bt-print {
+  --light-x: 50%;
+  --light-y: 50%;
+  --shine: 0;
+  --gold: #ffe4a0;
+  --silver: linear-gradient(118deg, #75888e, #f7f5ea 25%, #a6b8c6 42%, white 52%, #9cabb9 76%, #fefefe);
+  --metal-foil: var(--silver);
+  --die: #435660;
+  --rim: .34cqw;
+  --strength: .15;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='165' height='165'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.73' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23grain)' d='M0 0h165v165H0z' opacity='.95'/%3E%3C/svg%3E");
+  border: none;
+  padding: 0;
+  background: transparent;
+  user-select: none;
+  cursor: pointer;
+  display: block;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+  perspective: calc(var(--paper) * 3.2);
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.bt-print.open { cursor: grab; touch-action: pan-y; }
+.bt-print:active { cursor: grabbing; }
+.bt-print.grade-N { --metal-foil: linear-gradient(135deg, #ebece6, #d6dad7); --strength: 0; --rim: 0px; }
+.bt-print.grade-R { --metal-foil: linear-gradient(135deg, #c7dfef, #eaf5ff, #8db7d1); --die: #315870; --rim: 0px; }
+.bt-print.grade-SR { --strength: .32; --die: #504865; }
+.bt-print.grade-SSR {
+  --metal-foil: linear-gradient(120deg, #ae7428, #ffec9d 18%, #fff8cd 23%, #d69837 38%, #ffec9d 48%, #b97c23 65%, #ffec9d 76%, #925716);
+  --die: #704016;
+  --strength: .49;
+  --rim: .61cqw;
+}
+.bt-print.grade-UR {
+  --metal-foil: linear-gradient(125deg, #8a3f21, #ffa376 13%, #fff3cf 25%, #ce5a39 41%, #ffb891 52%, #fae2b3 66%, #d56e52 79%, #c35323);
+  --die: #732c1b;
+  --strength: .57;
+  --rim: .77cqw;
+}
+.bt-print.grade-LR {
+  --metal-foil: linear-gradient(130deg, #8273c1, #e0dcff 15%, #bcf7eb, #fff9e0 39%, #ebafce, #fdfcff, #aea2ff 78%, #dbcfff, #9dcadd);
+  --die: #5a4384;
+  --strength: .71;
+  --rim: .76cqw;
+}
+.bt-print.grade-XR {
+  --metal-foil: linear-gradient(119deg, #ad95ef, #f8b8d7 8%, #ffe381 14%, #aeefd5 20%, #79d8fe 28%, #c8b4fc 34%, #ffbbd8 38%, #fff1b0 45%, #94f4da 53%, #7ccef6 60%, #c399f8 69%, #f592bc 77%, #ffdb87 84%, #adf2b6 92%, #71c4f4);
+  --die: #4b3554;
+  --strength: .94;
+  --rim: .96cqw;
+}
+.bt-print span, .bt-print img { pointer-events: none; }
+.bt-print .sheet, .bt-print .paper-lift, .bt-print .paper-tilt, .bt-print .paper-face, .bt-print .paper-stock, .bt-print .foil-rim, .bt-print .paper-gloss,
+.bt-print .photo-well > *, .bt-print .negative > *, .bt-print .flecks {
+  display: block;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.bt-print .sheet, .bt-print .paper-face {
+  background: var(--trip-cover-plate);
+  border-radius: 1.1cqw;
+  box-shadow:
+    inset 0 0 0 1px #ffffff9e, 0 .4cqw 0 #c5bfb4,
+    0 1cqw 2cqw #3d342723, 0 3.8cqw 7cqw #28344228;
+}
+.bt-print .sheet {
+  inset: 1.7%;
+  background: linear-gradient(140deg, #fffdf5, #e4dfd4);
+  transform: rotate(-8deg) translate(-2%, 1%);
+}
+.bt-print .sheet::before {
+  content: "";
+  position: absolute;
+  inset: 5% 5% auto;
+  aspect-ratio: 1;
+  background: linear-gradient(135deg, #e0ded6, #f6f2ea);
+  box-shadow: inset 0 1px 3px #8883;
+}
+.bt-print .sheet-right { transform: rotate(6.5deg) translate(2%, 1%); }
+.bt-print .paper-lift, .bt-print .paper-tilt { transform-style: preserve-3d; }
+.bt-print .paper-lift { transform: translateY(var(--pull, 0%)) rotateZ(-3deg); }
+.bt-print .paper-tilt { transform: rotateY(var(--turn, 0deg)) rotateX(var(--nod, 0deg)); }
+.bt-print .paper-face {
+  padding: 4.6cqw;
+  background: linear-gradient(122deg, #fffdf7 0%, var(--trip-cover-plate) 59%, #f8f5ee);
+  box-shadow:
+    inset 0 .35cqw .35cqw #fff, inset 0 0 0 1px #fff9,
+    0 .18cqw 0 #d7d0c4, 0 .49cqw 0 #c8c2b6,
+    var(--shade-x, 0px) calc(1.35cqw + var(--shade-y, 0px)) 2.9cqw #3c331f32,
+    var(--shade-x, 0px) calc(6cqw + var(--shade-y, 0px)) 8cqw #22323e31;
+}
+.bt-print .paper-stock { background: var(--grain); opacity: .29; mix-blend-mode: multiply; }
+.bt-print .paper-gloss {
+  background: radial-gradient(ellipse at var(--light-x) var(--light-y), #fff7, transparent 54%);
+  mix-blend-mode: soft-light;
+}
+.bt-print .foil-rim {
+  inset: 1.7cqw;
+  border-radius: .5cqw;
+  padding: var(--rim);
+  background: var(--metal-foil) var(--light-x) var(--light-y) / 230% 160%;
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+}
+.bt-print .photo-well {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: .4cqw;
+  background: #142e2c;
+  box-shadow: 0 .3cqw 0 #fff, 0 -.2cqw .25cqw #4439264d;
+}
+.bt-print .photo-well::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 .4cqw .72cqw #181f2480, inset 0 0 0 1px #091b1c42;
+}
+.bt-print .exposure { width: 100%; height: 100%; object-fit: cover; }
+.bt-print .emulsion {
+  background:
+    radial-gradient(ellipse at 82% 90%, #33625b77, transparent 63%),
+    radial-gradient(ellipse at 34% 6%, #395a55a3, transparent 54%),
+    linear-gradient(144deg, #143635cc, #0a2124e8 54%, #0e2423de);
+}
+.bt-print .negative {
+  color: var(--gold);
+  background: radial-gradient(ellipse at var(--light-x) var(--light-y), #3c6c607a, #0a2a29a8 80%);
+  box-shadow: inset 0 0 11cqw 4cqw #001d1c64;
+}
+.bt-print .negative::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--grain);
+  opacity: .4;
+  mix-blend-mode: soft-light;
+}
+.bt-print .negative .registration {
+  inset: 5%;
+  box-shadow: inset 0 0 0 .24cqw #ffdc96a1, inset 0 0 0 1cqw #16383677, inset 0 0 0 1.12cqw #ffdc966e;
+}
+.bt-print .registration::before, .bt-print .registration::after {
+  content: "✦";
+  position: absolute;
+  width: 4.5cqw;
+  right: -2cqw;
+  top: -2cqw;
+  font-size: 3cqw;
+  line-height: 4.5cqw;
+  background: #224742;
+}
+.bt-print .registration::after { left: -2cqw; top: auto; bottom: -2cqw; }
+.bt-print .negative .engraving {
+  width: 89%;
+  height: 89%;
+  margin: auto;
+  color: #ffdf9c;
+  filter: drop-shadow(0 1px 0 #523411) brightness(calc(1 + var(--shine) * .2));
+}
+.bt-print .photo-light {
+  background: var(--metal-foil) var(--light-x) var(--light-y) / 175% 175%;
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse closest-side, transparent 50%, black 140%);
+  opacity: calc(.35 * var(--strength));
+}
+.bt-print .varnish {
+  background:
+    linear-gradient(117deg, transparent 35%, #fff2 35.5%, transparent 38%, #fff5 38.5%, #fff1 52%, transparent 53%) var(--light-x) var(--light-y) / 300% 180%,
+    radial-gradient(circle at var(--light-x) var(--light-y), #fff6, transparent 62%);
+  mix-blend-mode: screen;
+  opacity: calc(.06 + var(--shine) * .57);
+}
+.bt-print .diffraction, .bt-print .glitter {
+  mask: radial-gradient(ellipse, transparent 35%, #000b 83%, black);
+  background: var(--metal-foil) var(--light-x) var(--light-y) / 250% 200%;
+  mix-blend-mode: color-dodge;
+  opacity: calc(var(--strength) * (.15 + var(--shine) * .63));
+}
+.bt-print.grade-XR .diffraction, .bt-print.grade-UR .diffraction {
+  background-image: repeating-linear-gradient(45deg, #38294480 0 1px, transparent 1px 3px), var(--metal-foil);
+  background-blend-mode: multiply;
+}
+.bt-print.grade-LR .diffraction { background-image: repeating-radial-gradient(circle at 10% 110%, #fff5 0 1%, transparent 3% 6%), var(--metal-foil); }
+.bt-print .glitter {
+  background-image: var(--grain), var(--metal-foil);
+  background-blend-mode: multiply;
+  background-size: 110px 110px, 240% 240%;
+  filter: contrast(5) brightness(1.25);
+  mix-blend-mode: screen;
+  opacity: calc(var(--strength) * (.33 + var(--shine) * .55));
+}
+.bt-print .caption {
+  display: flex;
+  position: absolute;
+  inset: 95.5cqw 5.45cqw 0;
+  color: var(--mount-title-ink);
+  text-align: left;
+  align-items: center;
+  font-family: var(--font-meta);
+}
+.bt-print .species { display: grid; max-width: 72%; }
+.bt-print .species strong { font: 650 6.1cqw/1.3 var(--font-sans); letter-spacing: .095em; }
+.bt-print .species i { font: italic 4.45cqw/1.24 Georgia, serif; margin-top: .32cqw; }
+.bt-print .imprint {
+  display: flex;
+  gap: 2.3cqw;
+  align-items: center;
+  font-size: 2.88cqw;
+  letter-spacing: .08em;
+  color: var(--mount-ink);
+  position: absolute;
+  bottom: 4.8cqw;
+}
+.bt-print .imprint span + span { letter-spacing: .12em; }
+.bt-print .imprint span + span::before { content: "/"; margin-right: 2.3cqw; opacity: .52; }
+.bt-print .manufacturer {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  top: 5.8cqw;
+  gap: .85cqw;
+  font: 650 5.1cqw/1 var(--font-brand);
+  letter-spacing: -.05em;
+}
+.bt-print .barcode {
+  width: 20cqw;
+  height: 7.2cqw;
+  position: absolute;
+  right: .5cqw;
+  background: repeating-linear-gradient(90deg, currentColor 0 .32cqw, transparent .32cqw .92cqw,
+    currentColor .92cqw 1.65cqw, transparent 1.65cqw 2.2cqw, currentColor 2.2cqw 2.46cqw, transparent 2.46cqw 2.82cqw,
+    currentColor 2.82cqw 3.1cqw, transparent 3.1cqw 4cqw, currentColor 4cqw 5.2cqw, transparent 5.2cqw 5.7cqw);
+  opacity: .7;
+}
+.bt-print .seal, .bt-print .medal {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.bt-print .seal {
+  right: .36cqw;
+  top: 3.3cqw;
+  width: 20.5cqw;
+  height: 20.5cqw;
+  background: var(--metal-foil) var(--light-x) var(--light-y) / 170% 170%;
+  color: var(--die);
+  box-shadow: inset 0 .2cqw .3cqw #ffffffe8, inset 0 -.35cqw .45cqw #35230440, 0 .36cqw .57cqw #2e251950;
+  transform: rotate(-10deg);
+}
+.bt-print .seal::before, .bt-print .seal::after {
+  content: "";
+  position: absolute;
+  border-radius: inherit;
+  inset: .83cqw;
+  border: .25cqw solid;
+  opacity: .62;
+}
+.bt-print .seal::after {
+  background: repeating-conic-gradient(currentColor 0 1deg, transparent 2deg 6deg);
+  mask: radial-gradient(closest-side, transparent 79%, black 81%);
+  border: none;
+  opacity: .44;
+}
+.bt-print .medal {
+  inset: 2.65cqw;
+  border: .28cqw solid;
+  font: bold 5.8cqw/1 Georgia, serif;
+  letter-spacing: -.05em;
+  text-shadow: 0 .25cqw .22cqw #fffb;
+  background-color: #fff3;
+}
+.bt-print .medal::before, .bt-print .medal::after { content: "✦"; position: absolute; top: 1cqw; font-size: 2.15cqw; }
+.bt-print .medal::after { top: auto; bottom: 1cqw; }
+.bt-print.grade-SSR .medal { font-size: 5.05cqw; }
+.bt-print.grade-N .seal { background: none; box-shadow: none; }
+.bt-print.grade-N .seal::after { display: none; }
+.bt-print.grade-R .varnish { opacity: calc(.13 + var(--shine) * .72); }
+.bt-print.grade-UR .seal::before { box-shadow: inset 0 .42cqw .32cqw #682a1566, 0 .4cqw .25cqw #fff8; }
+.bt-print:disabled { cursor: default; touch-action: pan-y; }
+.bt-print .film-logo {
+  display: block;
+  background-color: currentColor;
+  mask: url("/brand/snail.svg") center / 150% no-repeat;
+  width: 1.58em;
+  height: 1.5em;
+}
+.bt-print .species { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.bt-print .imprint { max-width: 74%; }
+.bt-print .species > *, .bt-print .imprint span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bt-print .imprint span:first-child { flex-shrink: 0; }
+.bt-print .imprint span:empty { display: none; }
+.bt-print .imprint span:empty + span::before { content: none; }

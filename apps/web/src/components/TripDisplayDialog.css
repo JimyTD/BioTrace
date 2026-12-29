@@ -1,0 +1,77 @@
+.trip-display-open {
+  margin-inline-start: auto;
+}
+
+.trip-display.modal-panel {
+  width: min(420px, 100% - 32px);
+  padding: 0;
+  color: var(--ink);
+  max-height: calc(100dvh - 48px);
+  overscroll-behavior: contain;
+}
+
+.trip-display::backdrop {
+  background: var(--modal-scrim);
+}
+
+.trip-display form {
+  padding: 18px;
+}
+
+.trip-display .section-title,
+.trip-display p {
+  margin: 0;
+}
+
+.trip-display p {
+  font-size: .85rem;
+}
+
+.trip-display-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 8px;
+  padding: 4px;
+  max-height: 42dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.trip-display-grid label {
+  position: relative;
+  aspect-ratio: 1;
+  cursor: pointer;
+}
+
+.trip-display-grid input {
+  position: absolute;
+  opacity: 0;
+}
+
+.trip-display-grid img,
+.trip-display-grid span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  font-size: .85rem;
+  background: var(--accent-soft);
+}
+
+.trip-display-grid input:checked + * {
+  outline: 2px solid var(--cta);
+  outline-offset: 1px;
+}
+
+.trip-display-grid input:focus-visible + * {
+  box-shadow: inset 0 0 0 3px var(--ink);
+  outline: 3px dashed var(--ink);
+  outline-offset: 1px;
+}
+
+.trip-display-actions {
+  justify-content: flex-end;
+}

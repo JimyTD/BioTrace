@@ -106,6 +106,8 @@ export default function CollectionSpeciesPage() {
           <div className="species-toolbar">
             <input
               id="collection-species-q"
+              type="search"
+              aria-label={t("collection.speciesSearch")}
               className="input"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -117,6 +119,7 @@ export default function CollectionSpeciesPage() {
                 <button
                   type="button"
                   className={`species-chip${rarityFilter === null ? " is-on" : ""}`}
+                  aria-pressed={rarityFilter === null}
                   onClick={() => setRarityFilter(null)}
                 >
                   {t("collection.speciesFilterAll")}
@@ -126,6 +129,7 @@ export default function CollectionSpeciesPage() {
                     key={r}
                     type="button"
                     className={`species-chip${rarityFilter === r ? " is-on" : ""}`}
+                    aria-pressed={rarityFilter === r}
                     onClick={() => setRarityFilter(rarityFilter === r ? null : r)}
                   >
                     {r}
@@ -134,11 +138,16 @@ export default function CollectionSpeciesPage() {
               </div>
             ) : null}
             <div className="species-sort">
+              <output className="field-only">{t("collection.speciesCount", { count: visible.length })}</output>
+              <select className="field-only" aria-label={t("collection.sortLabel")} value={sort} onChange={event => setSort(event.target.value as SpeciesSort)}>
+                {sorts.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+              </select>
               {sorts.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   className={`species-sort-btn${sort === item.id ? " is-on" : ""}`}
+                  aria-pressed={sort === item.id}
                   onClick={() => setSort(item.id)}
                 >
                   {item.label}
@@ -158,7 +167,7 @@ export default function CollectionSpeciesPage() {
                   onClick={() => saveContentScroll("collection-species")}
                 >
                   {entry.coverDisplayUrl ? (
-                    <img className="species-index-thumb" src={entry.coverDisplayUrl} alt="" />
+                    <img className="species-index-thumb" src={entry.coverDisplayUrl} loading="lazy" alt="" />
                   ) : (
                     <span className="species-index-thumb is-empty" />
                   )}

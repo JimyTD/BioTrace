@@ -73,17 +73,12 @@ export default function SettleArtPreviewPage() {
             phase={phase}
             photoUrl={photoUrl}
             photoAlt="示例标本"
+            name="示例标本"
+            openAction={phase === "sealed" ? { label: t("settle.open"), onOpen: () => setPhase("revealing") } : undefined}
             rarity={rarity}
             mark={{ when: params.get("when"), where: params.get("where") }}
             onRevealed={onRevealed}
           />
-          {phase === "sealed" ? (
-            <div className="settle-actions">
-              <button className="btn" type="button" onClick={() => setPhase("revealing")}>
-                请过目
-              </button>
-            </div>
-          ) : null}
           {phase === "revealing" ? <p className="muted">请稍候…</p> : null}
           {phase === "open" ? (
             <div className="settle-reveal stack">

@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import maplibregl, { Map, Marker } from "maplibre-gl";
+import maplibregl, { Map } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { t } from "@biotrace/messages";
 import { api, type Observation } from "../api";
+import { MapMarker, visibleGroups } from "../components/MapMarkers";
 import { hasValidCoords } from "../geo";
 import { easeOutCubic, prefersReducedMotion, tween } from "../motion";
+import { getActiveTheme } from "../themes";
 import {
   AUTO_FIT_MAX_ZOOM,
   DEFAULT_MAP_CENTER,
@@ -27,12 +29,12 @@ function obsHref(obs: Observation) {
 }
 
 export default function MapPage() {
+  const photoMode = getActiveTheme() === "clear";
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<Map | null>(null);
-  const markersRef = useRef<Marker[]>([]);
-  const observationsRef = useRef<Observation[]>([]);
+  const [observations, setObservations] = useState<Observation[]>([]);
+  const [groups, setGroups] = useState<Observation[][]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [count, setCount] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [selected, setSelected] = useState<Observation | null>(null);
   const [sheet, setSheet] = useState<Observation | null>(null);
@@ -60,10 +62,7 @@ export default function MapPage() {
       map.on("load", () => {
         if (!cancelled) setMapReady(true);
       });
-      map.on("click", () => {
-        setSelected(null);
-        markersRef.current.forEach((m) => m.getElement().classList.remove("is-selected"));
-      });
+      map.on("click", () => setSelected(null));
 
       detachFallback = attachBasemapFallback(map, keys);
       mapRef.current = map;
@@ -71,8 +70,6 @@ export default function MapPage() {
 
     return () => {
       cancelled = true;
-      markersRef.current.forEach((m) => m.remove());
-      markersRef.current = [];
       detachFallback?.();
       map?.remove();
       mapRef.current = null;
@@ -86,8 +83,7 @@ export default function MapPage() {
       .listMappedObservations()
       .then(({ observations }) => {
         if (cancelled) return;
-        observationsRef.current = observations.filter((o) => hasValidCoords(o.lat, o.lng));
-        setCount(observationsRef.current.length);
+        setObservations(observations.filter((obs) => hasValidCoords(obs.lat, obs.lng)));
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : t("map.loadFailed"));
@@ -101,13 +97,34 @@ export default function MapPage() {
   }, []);
 
   useEffect(() => {
-    if (!mapReady) return;
-    paintMarkers(observationsRef.current);
-  }, [mapReady, count]);
+    const map = mapRef.current;
+    if (!mapReady || !map || !observations.length) return;
+    const bounds = new maplibregl.LngLatBounds();
+    for (const obs of observations) bounds.extend([obs.lng!, obs.lat!]);
+    const padding = photoMode ? { left: 42, top: 104, right: 84, bottom: 50 } : 48;
+    map.fitBounds(bounds, { padding, maxZoom: AUTO_FIT_MAX_ZOOM, duration: 0 });
+    if (!photoMode) {
+      setGroups(observations.map(obs => [obs]));
+      return;
+    }
+    const refresh = () => setGroups(visibleGroups(map, observations));
+    refresh();
+    map.on("moveend", refresh);
+    return () => { map.off("moveend", refresh); };
+  }, [mapReady, observations, photoMode]);
 
   useEffect(() => {
-    mapRef.current?.resize();
-  }, [sheet, mapReady]);
+    const map = mapRef.current;
+    if (!mapReady || !map) return;
+    map.resize();
+    if (photoMode && sheet) {
+      const point = map.project([sheet.lng!, sheet.lat!]);
+      const { clientHeight, clientWidth } = map.getContainer();
+      if (point.y < 60 || point.y > clientHeight - 30 || point.x < 25 || point.x > clientWidth - 25) {
+        map.panTo([sheet.lng!, sheet.lat!], { duration: 0 });
+      }
+    }
+  }, [sheet, mapReady, photoMode]);
 
   useLayoutEffect(() => {
     const wrap = containerRef.current;
@@ -184,70 +201,58 @@ export default function MapPage() {
     };
   }, [selected, sheet]);
 
-  function selectObservation(obs: Observation) {
-    const map = mapRef.current;
-    if (!map || !hasValidCoords(obs.lat, obs.lng)) return;
-    setSelected(obs);
-    markersRef.current.forEach((m) => {
-      const el = m.getElement();
-      el.classList.toggle("is-selected", el.dataset.obsId === obs.id);
-    });
-  }
-
-  function paintMarkers(observations: Observation[]) {
-    const map = mapRef.current;
-    if (!map) return;
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = [];
-
-    const bounds = new maplibregl.LngLatBounds();
-    for (const obs of observations) {
-      if (!hasValidCoords(obs.lat, obs.lng)) continue;
-      const lat = obs.lat as number;
-      const lng = obs.lng as number;
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = "map-dot";
-      el.dataset.obsId = obs.id;
-      el.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        selectObservation(obs);
-      });
-
-      const marker = new maplibregl.Marker({ element: el, anchor: "center" })
-        .setLngLat([lng, lat])
-        .addTo(map);
-      markersRef.current.push(marker);
-      bounds.extend([lng, lat]);
-    }
-
-    if (!bounds.isEmpty()) {
-      map.fitBounds(bounds, { padding: 48, maxZoom: AUTO_FIT_MAX_ZOOM, duration: 0 });
-    }
-  }
-
-  const empty = loaded && !error && count === 0 && !selected;
+  const empty = loaded && !error && !observations.length && !selected;
+  const siblings = sheet && photoMode ? groups.find(group => group.includes(sheet)) : null;
+  const pending = photoMode && sheet?.status === "pending_settle";
 
   return (
     <div className="page-map">
       <div className="map-wrap" ref={containerRef} />
+      {mapReady && mapRef.current && groups.map(members => (
+        <MapMarker
+          key={members[0].id}
+          map={mapRef.current!}
+          members={members}
+          photoMode={photoMode}
+          selected={selected}
+          title={obsTitle}
+          select={setSelected}
+        />
+      ))}
+      {observations.length > 0 && (
+        <div className="field-map-count" hidden={!photoMode}>
+          <svg width="15" height="20" viewBox="0 0 18 24" fill="currentColor" aria-hidden="true">
+            <path d="M9 1 16 22 9 17 2 22Z" fill="none" stroke="currentColor" strokeLinejoin="round" />
+            <path d="M9 1 9 17 2 22Z" />
+          </svg>
+          {t("trips.photoCount", { count: observations.length })}
+        </div>
+      )}
       {empty ? <p className="map-empty">{t("map.empty")}</p> : null}
       {error ? <p className="map-empty error">{error}</p> : null}
       {sheet ? (
         <div className="map-sheet" ref={sheetRef}>
           <Link className="map-sheet-main" to={obsHref(sheet)}>
-            <img className="map-sheet-thumb" src={sheet.displayUrl} alt="" />
+            {pending ? <span className="map-sheet-thumb field-map-sealed" aria-hidden="true">✦</span>
+              : <img className="map-sheet-thumb" src={sheet.displayUrl} alt="" />}
             <span className="map-sheet-copy">
               <strong>{obsTitle(sheet)}</strong>
               <span className="muted">
                 {sheet.locationLabel ||
                   `${sheet.lat?.toFixed(5)}, ${sheet.lng?.toFixed(5)}`}
               </span>
+              {sheet.capturedAt && <time hidden={!photoMode} dateTime={sheet.capturedAt}>{new Date(sheet.capturedAt).toLocaleString()}</time>}
             </span>
           </Link>
           <Link className="btn secondary" to={`/trips/${sheet.tripId}`}>
             {t("map.openTrip")}
           </Link>
+          <button hidden={!photoMode} className="field-map-close" type="button" aria-label={t("common.close")} onClick={() => setSelected(null)}>×</button>
+          {siblings && siblings.length > 1 && (
+            <button type="button" className="field-map-next" onClick={() => setSelected(siblings[(siblings.indexOf(sheet) + 1) % siblings.length])}>
+              {t("collection.reelNext")} →
+            </button>
+          )}
         </div>
       ) : null}
     </div>

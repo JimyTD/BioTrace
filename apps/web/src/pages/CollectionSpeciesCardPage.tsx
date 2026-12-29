@@ -3,6 +3,9 @@ import { flushSync } from "react-dom";
 import { matchPath, useLocation, useNavigate, useParams } from "react-router-dom";
 import { hasMessage, t, type MessageKey } from "@biotrace/messages";
 import { api, type CollectionEntry, type CollectionSighting, type Rarity } from "../api";
+import { PhotoViewer } from "../components/PhotoViewer";
+import { FieldIcon } from "../components/FieldIcon";
+import { themeSlot } from "../themes/slots";
 import { ListTagRow } from "../components/ListTagRow";
 import { useBackClose } from "../androidBack";
 import { measureBox } from "../motion";
@@ -40,21 +43,32 @@ export default function CollectionSpeciesCardPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [liftSourceId, setLiftSourceId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(false);
+  const coverOrigin = useRef(false);
+  const SpeciesCover = themeSlot("speciesCover");
   const pageRef = useRef<HTMLDivElement | null>(null);
   const returnPlayed = useRef(false);
   const scrollRestoredFor = useRef<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
+    setZoom(false);
+    setEntry(null);
+    setSightings([]);
+    setLiftSourceId(null);
+    coverOrigin.current = false;
     setError(null);
     api
       .getCollectionEntry(id)
       .then((res) => {
+        if (!active) return;
         setEntry(res.entry);
-        setSightings(res.sightings);
+        setSightings([...res.sightings].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)));
       })
-      .catch((e) => setError(e instanceof Error ? e.message : t("common.loadFailed")))
-      .finally(() => setLoading(false));
+      .catch(e => { if (active) setError(e instanceof Error ? e.message : t("common.loadFailed")); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [id]);
 
   useLayoutEffect(() => {
@@ -79,14 +93,11 @@ export default function CollectionSpeciesCardPage() {
     ) {
       return;
     }
-    const face =
-      document.querySelector<HTMLElement>(
-        `.species-sighting[data-obs-id="${found.observationId}"] .species-sighting-photo`,
-      ) ??
-      document.querySelector<HTMLElement>(
-        `.species-card-cover[data-obs-id="${found.observationId}"]`,
-      );
     const page = pageRef.current;
+    const match = `[data-obs-id="${found.observationId}"]`;
+    const cover = page?.querySelector<HTMLElement>(`.field-specimen-paper${match} .photo-well, .species-card-cover${match}`);
+    const row = page?.querySelector<HTMLElement>(`.species-sighting${match} .species-sighting-photo`);
+    const face = coverOrigin.current ? cover ?? row : row ?? cover;
     if (!face || !page) return;
     returnPlayed.current = true;
     clearPhotoLiftHandoff();
@@ -111,6 +122,7 @@ export default function CollectionSpeciesCardPage() {
   }, [onThisCard, entry, id]);
 
   function openSighting(observationId: string, photoUrl: string, media: HTMLElement) {
+    coverOrigin.current = !media.closest(".species-sighting");
     saveNamedScroll(`species:${id}`, ".page-lift-overlay.is-species");
     setPhotoLiftHandoff({
       observationId,
@@ -128,8 +140,10 @@ export default function CollectionSpeciesCardPage() {
   useBackClose(() => navigate(backTo));
   const title = entry ? speciesEntryName(entry, t("detail.unnamed")) : t("collection.speciesTitle");
 
+  const taxonomy = [entry?.taxonomy?.order, entry?.taxonomy?.family]
+    .map(node => node?.name_zh || node?.name_la).filter(Boolean).join(" / ");
   return (
-    <div className="stack page-species-card" ref={pageRef}>
+    <div className="stack page-species-card field-species-page" ref={pageRef}>
       <header className="page-head me-sub-head">
         <button
           className="text-link"
@@ -149,32 +163,20 @@ export default function CollectionSpeciesCardPage() {
 
       {entry ? (
         <>
-          {entry.coverDisplayUrl && entry.coverObservationId ? (
-            <button
-              type="button"
-              className={`species-card-cover${liftSourceId === entry.coverObservationId ? " is-lift-source" : ""}`}
-              data-obs-id={entry.coverObservationId}
-              onPointerDown={(e) => {
-                setPhotoLiftHandoff({
-                  observationId: entry.coverObservationId!,
-                  photoUrl: entry.coverDisplayUrl!,
-                  box: measureBox(e.currentTarget),
-                  dir: "open",
-                  origin: { kind: "species", entryId: id },
-                });
-              }}
-              onClick={(e) =>
-                openSighting(entry.coverObservationId!, entry.coverDisplayUrl!, e.currentTarget)
-              }
-            >
-              <img src={entry.coverDisplayUrl} alt="" />
-            </button>
-          ) : entry.coverDisplayUrl ? (
-            <div className="species-card-cover">
-              <img src={entry.coverDisplayUrl} alt="" />
-            </div>
-          ) : null}
-
+          {entry.coverDisplayUrl && (
+            <SpeciesCover key={entry.coverDisplayUrl} name={title} scientific={entry.scientificName}
+              photo={entry.coverDisplayUrl} observationId={entry.coverObservationId}
+              lifting={!!entry.coverObservationId && liftSourceId === entry.coverObservationId && coverOrigin.current}
+              rarity={entry.rarity} date={shortDate(entry.firstCollectedAt)} zoom={() => setZoom(true)}
+              open={source => {
+                if (entry.coverObservationId && entry.coverDisplayUrl) {
+                  openSighting(entry.coverObservationId, entry.coverDisplayUrl, source);
+                }
+              }} />
+          )}
+          {zoom && entry.coverDisplayUrl && <PhotoViewer src={entry.coverDisplayUrl} name={title}
+            caption={entry.scientificName ?? undefined} close={() => setZoom(false)} />}
+          {taxonomy && <p className="field-only field-classification">{taxonomy}</p>}
           <div className="species-card-marks">
             <span className={`rarity-badge rarity-${entry.rarity}`}>{rarityLabel(entry.rarity)}</span>
             <span className="muted">
@@ -187,13 +189,15 @@ export default function CollectionSpeciesCardPage() {
               （正常流程不产生这个状态，见清单 collection 行）。整节连标题一起不渲染。 */}
           {sightings.length > 0 ? (
             <>
-              <h2 className="section-title">{t("collection.speciesSightings")}</h2>
+              <h2 className="section-title">{t("collection.speciesSightings")}
+                <small className="field-only">{t("collection.petsSightingCount", { count: sightings.length })}</small>
+              </h2>
               <div className="species-sightings">
-              {sightings.map((item) => (
+              {sightings.map((item, index) => (
                 <button
                   key={item.observationId}
                   type="button"
-                  className={`species-sighting${liftSourceId === item.observationId ? " is-lift-source" : ""}`}
+                  className={`species-sighting${!coverOrigin.current && liftSourceId === item.observationId ? " is-lift-source" : ""}`}
                   data-obs-id={item.observationId}
                   onPointerDown={(e) => {
                     const media = e.currentTarget.querySelector(".species-sighting-photo");
@@ -212,9 +216,11 @@ export default function CollectionSpeciesCardPage() {
                     openSighting(item.observationId, item.displayUrl, media);
                   }}
                 >
-                  <img className="species-sighting-photo" src={item.displayUrl} alt="" />
+                  <img className="species-sighting-photo" src={item.displayUrl} alt="" loading="lazy" />
                   {item.tripTitle ? <strong>{item.tripTitle}</strong> : null}
-                  <span className="muted">{shortDate(item.occurredAt)}</span>
+                  <time className="muted" dateTime={item.occurredAt}>{shortDate(item.occurredAt)}</time>
+                  {index === sightings.length - 1 && <em className="field-only">{t("collection.firstEncounter")}</em>}
+                  <span className="field-only"><FieldIcon name="next" size={16}/></span>
                 </button>
               ))}
               </div>

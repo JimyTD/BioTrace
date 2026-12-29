@@ -7,7 +7,9 @@ alwaysApply: true
 
 表现层五分离：**文案** `packages/messages` · **配色** `apps/web/src/themes/` · **结构摆放** `styles.css` · **整块换实现** `themes/slots.ts` · **流程与数据** `pages/`。
 
-细则与 token 表见 [`docs/features/皮肤主题.md`](docs/features/皮肤主题.md)。当前皮肤：默认 `clear`（清透，无世界观，只有观感），备选 `daylight`（日光图版）。账号皮肤存在 `users.theme`；`applyTheme` 仍写本机缓存作首屏。`/admin`、地图在线瓦片不换皮；引导插页尚未主题化。
+细则与 token 表见 [`docs/features/皮肤主题.md`](docs/features/皮肤主题.md)。默认 `clear`（随行影集 / Field Album，原名「清透」），备选 `daylight`（日光图版）。账号皮肤存在 `users.theme`；`applyTheme` 仍写本机缓存作首屏。`/admin`、地图在线瓦片不换皮；引导插页按皮肤排版，内嵌地图保留原底图。
+
+**随行影集**遵循五条设计原则。主题统一审美，不指定道具。各核心页可按内容独立构思。装饰要有明确用途。日常功能保持轻巧克制。集中演出只留给揭晓等重要时刻。界面要轻，让照片当主角。
 
 ## 加功能时过一遍
 

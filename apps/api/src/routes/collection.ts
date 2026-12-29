@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { requireUser, type Variables } from "../auth.js";
 import { db } from "../db/index.js";
 import { collectionEntries, observations, petCollectionEntries } from "../db/schema.js";
@@ -101,6 +101,24 @@ async function hasListedTaxonForUser(
   return Boolean(row);
 }
 
+function sightingScope(userId: string, tripIds: string[], domesticated: boolean) {
+  return and(
+    eq(observations.status, "settled"),
+    eq(observations.domesticated, domesticated),
+    tripIds.length ? inArray(observations.tripId, tripIds) : eq(observations.userId, userId),
+  );
+}
+
+async function wildCounts(userId: string) {
+  const trips = await listTripsForUser(userId);
+  const rows = await db
+    .select({ key: observations.taxonKey, total: count() })
+    .from(observations)
+    .where(and(sightingScope(userId, trips.map(trip => trip.id), false), isNotNull(observations.taxonKey)))
+    .groupBy(observations.taxonKey);
+  return new Map(rows.map(row => [row.key, row.total]));
+}
+
 async function sightingsForTaxon(
   userId: string,
   taxonKey: string,
@@ -109,24 +127,10 @@ async function sightingsForTaxon(
   const memberTrips = await listTripsForUser(userId);
   const tripTitle = new Map(memberTrips.map((trip) => [trip.id, trip.title]));
   const tripIds = memberTrips.map((trip) => trip.id);
-  const whereBase = [
-    eq(observations.taxonKey, taxonKey),
-    eq(observations.status, "settled"),
-    eq(observations.domesticated, domesticated),
-  ] as const;
-  const sightingRows =
-    tripIds.length > 0
-      ? await db.query.observations.findMany({
-          where: and(...whereBase, inArray(observations.tripId, tripIds)),
-          orderBy: [desc(observations.settledAt), desc(observations.createdAt)],
-        })
-      : await db.query.observations.findMany({
-          where: and(
-            eq(observations.userId, userId),
-            ...whereBase,
-          ),
-          orderBy: [desc(observations.settledAt), desc(observations.createdAt)],
-        });
+  const sightingRows = await db.query.observations.findMany({
+    where: and(sightingScope(userId, tripIds, domesticated), eq(observations.taxonKey, taxonKey)),
+    orderBy: [desc(observations.settledAt), desc(observations.createdAt)],
+  });
   return sightingRows.map((obs) => {
     const when = obs.capturedAt ?? obs.settledAt ?? obs.createdAt;
     return {
@@ -233,6 +237,7 @@ collectionRoutes.get("/", async (c) => {
 
   const alertedTaxa = await introducedTaxonKeys(user.id, true);
   const listedTaxa = await listedTaxonKeysForUser(user.id, false);
+  const counts = rows.length ? await wildCounts(user.id) : new Map<string, number>();
   const payload = await Promise.all(
     rows.map(async (entry) => {
       let coverUrl: string | null = null;
@@ -247,6 +252,7 @@ collectionRoutes.get("/", async (c) => {
         }
       }
       return serializeCollectionEntry(entry, coverUrl, {
+        sightingCount: counts.get(entry.taxonKey) ?? 0,
         alertIntroduced: alertedTaxa.has(entry.taxonKey),
         listJurisdiction: listedTaxa.has(entry.taxonKey),
         taxonomy,

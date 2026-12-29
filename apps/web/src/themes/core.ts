@@ -13,7 +13,7 @@ export const DEFAULT_THEME: ThemeId = "clear";
 
 /**
  * 某皮肤没声明的资源域回退到这里。必须是资源齐的那套，不能跟用户默认绑死——
- * 清透故意不备 settle / shell，回退到它自己会 404。
+ * 随行影集故意不备 settle / shell，回退到它自己会 404。
  */
 export const ASSET_FALLBACK_THEME: ThemeId = "daylight";
 
@@ -46,7 +46,7 @@ export type ThemeMeta = {
 
 export const THEME_META: Record<ThemeId, ThemeMeta> = {
   daylight: { scheme: "light", assets: [...ASSET_DOMAINS, "collection"], voice: "daylight" },
-  /* 清透不铺壳纸纹（--page-texture: none），开包舞台与稀有度也整块换成了自己的组件，
+  /* 随行影集不铺壳纸纹（--page-texture: none），开包舞台与稀有度也整块换成了自己的组件，
      settle / shell 一张图都读不到。两套皮肤各自备有 collection 静态树预览。 */
   clear: { scheme: "light", assets: ["trips", "collection"], voice: "clear" },
 };

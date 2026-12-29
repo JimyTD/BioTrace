@@ -24,10 +24,10 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const background = peekLiftBackground(location);
-  const [obs, setObs] = useState<Observation | null>(() => {
-    const cached = peekObservation(id);
-    return cached?.status === "pending_settle" ? cached : null;
-  });
+  const [result, setResult] = useState<Observation | null>(null);
+  const cached = peekObservation(id);
+  const current = result?.id === id ? result : null;
+  const obs = current ?? (cached?.status === "pending_settle" ? cached : null);
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<"sealed" | "revealing" | "open">("sealed");
   const [claiming, setClaiming] = useState(false);
@@ -39,37 +39,33 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
   });
 
   useEffect(() => {
+    let active = true;
+    setPhase("sealed");
+    setError(null);
     api
       .getObservation(id, true)
       .then(({ observation }) => {
-        if (observation.status === "settled") {
+        if (!active) return;
+        if (observation.status === "settled" || observation.status === "failed") {
           navigate(`/observations/${id}`, {
             replace: true,
             state: background ? { background } : undefined,
           });
           return;
         }
-        if (observation.status === "analyzing") {
-          setObs(observation);
-          rememberObservation(observation);
-          setPhase("sealed");
-          return;
-        }
-        if (observation.status === "failed") {
-          navigate(`/observations/${id}`, {
-            replace: true,
-            state: background ? { background } : undefined,
-          });
-          return;
-        }
-        setObs(observation);
+        setResult(observation);
         rememberObservation(observation);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : t("settle.failed")));
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : t("settle.failed"));
+      });
+    return () => { active = false; };
   }, [id, navigate, background]);
 
-  // 用户点了按钮才启封，这一步归页面；揭示演多久由舞台自己说了算（见槽位层 §2.4）
+  const canOpen = phase === "sealed" && current?.status === "pending_settle";
+
   function onOpen() {
+    if (!canOpen) return;
     setPhase("revealing");
   }
 
@@ -96,8 +92,15 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
       const { observation } = await api.reidentifyObservation(obs.id, description);
       setReidentifyOpen(false);
       rememberObservation(observation);
-      setObs(observation);
       setPhase("sealed");
+      if (observation.status === "pending_settle") {
+        setResult(null);
+        const fresh = await api.getObservation(obs.id, true);
+        rememberObservation(fresh.observation);
+        setResult(fresh.observation);
+      } else {
+        setResult(observation);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : t("detail.reidentifyFailed"));
     } finally {
@@ -106,11 +109,13 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
   }
 
   useEffect(() => {
-    if (!obs || obs.status !== "analyzing") return;
+    if (current?.status !== "analyzing") return;
+    let active = true;
     const timer = window.setInterval(() => {
       void api
         .getObservation(id, true)
         .then(({ observation }) => {
+          if (!active) return;
           if (observation.status === "failed" || observation.status === "settled") {
             navigate(`/observations/${id}`, {
               replace: true,
@@ -118,20 +123,23 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
             });
             return;
           }
-          setObs(observation);
+          setResult(observation);
           rememberObservation(observation);
         })
         .catch(() => undefined);
     }, 2000);
-    return () => window.clearInterval(timer);
-  }, [id, obs?.status, navigate, background]);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [id, current?.status, navigate, background]);
 
-  if (error && !obs) {
+  if (error && !current) {
     return (
       <div className="stack">
         <p className="error">{error}</p>
-        <Link className="btn secondary" to="/">
-{t("common.back")}
+        <Link className="btn secondary" to={obs ? `/trips/${obs.tripId}` : "/"}>
+          {t("common.back")}
         </Link>
       </div>
     );
@@ -155,21 +163,22 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
       <div className={`settle-card ${phase}`}>
         <div className="settle-card-inner">
           <SettleStage
+            key={obs.id}
             phase={phase}
             photoUrl={obs.displayUrl}
             photoAlt={sealed ? "" : title}
+            name={title}
+            scientific={obs.scientificName}
+            openAction={sealed ? {
+              label: waitingIdentify ? t("detail.reidentifying") : canOpen ? t("settle.open") : t("app.loading"),
+              onOpen: canOpen ? onOpen : undefined,
+            } : undefined}
             rarity={obs.rarity}
             mark={{ when: stampDate(obs.capturedAt), where: obs.locationLabel }}
             onRevealed={onRevealed}
           />
 
-          {sealed ? (
-            <div className="settle-actions">
-              <button className="btn" type="button" disabled={waitingIdentify} onClick={onOpen}>
-                {waitingIdentify ? t("detail.reidentifying") : t("settle.open")}
-              </button>
-            </div>
-          ) : (
+          {!sealed && (
             <div className="settle-reveal stack">
               {phase === "revealing" ? (
                 <p className="muted">{t("settle.opening")}</p>
@@ -211,7 +220,7 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
                       </p>
                     ))}
 
-                  <button className="btn" type="button" disabled={claiming || reidentifying} onClick={onClaim}>
+                  <button className="btn settle-claim" type="button" disabled={claiming || reidentifying} onClick={onClaim}>
                     {claiming ? t("settle.claiming") : t("settle.claim")}
                   </button>
                   {userId && obs.userId === userId ? (
@@ -242,7 +251,7 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
         }}
         onConfirm={onReidentify}
       />
-      <Link className="btn secondary" to={`/trips/${obs.tripId}`}>
+      <Link className="btn secondary settle-back" to={`/trips/${obs.tripId}`}>
         {t("settle.backAlbum")}
       </Link>
     </div>

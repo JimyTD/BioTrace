@@ -4,6 +4,9 @@ import { matchPath, useLocation, useNavigate, useParams } from "react-router-dom
 import { hasMessage, t, type MessageKey } from "@biotrace/messages";
 import { api, type CollectionSighting, type PetCollectionEntry, type Rarity } from "../api";
 import { ListTag, ListTagRow } from "../components/ListTagRow";
+import { PetCaption } from "../components/PetCaption";
+import { FieldIcon } from "../components/FieldIcon";
+import { PhotoViewer } from "../components/PhotoViewer";
 import { useBackClose } from "../androidBack";
 import { measureBox } from "../motion";
 import { playPhotoLift } from "../photoLift";
@@ -51,21 +54,31 @@ export default function CollectionPetCardPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [liftSourceId, setLiftSourceId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(false);
+  const coverOrigin = useRef(false);
   const pageRef = useRef<HTMLDivElement | null>(null);
   const returnPlayed = useRef(false);
   const scrollRestoredFor = useRef<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     setLoading(true);
+    setEntry(null);
+    setSightings([]);
+    setLiftSourceId(null);
+    setZoom(false);
+    coverOrigin.current = false;
     setError(null);
     api
       .getPetCollectionEntry(id)
       .then((res) => {
+        if (!active) return;
         setEntry(res.entry);
-        setSightings(res.sightings);
+        setSightings([...res.sightings].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)));
       })
-      .catch((e) => setError(e instanceof Error ? e.message : t("common.loadFailed")))
-      .finally(() => setLoading(false));
+      .catch(e => { if (active) setError(e instanceof Error ? e.message : t("common.loadFailed")); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [id]);
 
   useLayoutEffect(() => {
@@ -90,14 +103,11 @@ export default function CollectionPetCardPage() {
     ) {
       return;
     }
-    const face =
-      document.querySelector<HTMLElement>(
-        `.species-sighting[data-obs-id="${found.observationId}"] .species-sighting-photo`,
-      ) ??
-      document.querySelector<HTMLElement>(
-        `.species-card-cover[data-obs-id="${found.observationId}"]`,
-      );
     const page = pageRef.current;
+    const match = `[data-obs-id="${found.observationId}"]`;
+    const cover = page?.querySelector<HTMLElement>(`.species-card-cover${match}`);
+    const row = page?.querySelector<HTMLElement>(`.species-sighting${match} .species-sighting-photo`);
+    const face = coverOrigin.current ? cover ?? row : row ?? cover;
     if (!face || !page) return;
     returnPlayed.current = true;
     clearPhotoLiftHandoff();
@@ -122,6 +132,7 @@ export default function CollectionPetCardPage() {
   }, [onThisCard, entry, id]);
 
   function openSighting(observationId: string, photoUrl: string, media: HTMLElement) {
+    coverOrigin.current = !media.closest(".species-sighting");
     saveNamedScroll(`pets:${id}`, ".page-lift-overlay.is-species");
     setPhotoLiftHandoff({
       observationId,
@@ -135,9 +146,10 @@ export default function CollectionPetCardPage() {
 
   useBackClose(() => navigate(backTo));
   const title = entry ? speciesEntryName(entry, t("detail.unnamed")) : t("collection.petsTitle");
+  const firstVisit = sightings.at(-1);
 
   return (
-    <div className="stack page-species-card" ref={pageRef}>
+    <div className="stack page-species-card page-pet-card" ref={pageRef}>
       <header className="page-head me-sub-head">
         <button className="text-link" type="button" onClick={() => navigate(backTo)}>
           ← {backLabel}
@@ -153,32 +165,43 @@ export default function CollectionPetCardPage() {
 
       {entry ? (
         <>
-          {entry.coverDisplayUrl && entry.coverObservationId ? (
-            <button
-              type="button"
-              className={`species-card-cover${liftSourceId === entry.coverObservationId ? " is-lift-source" : ""}`}
-              data-obs-id={entry.coverObservationId}
-              onPointerDown={(e) => {
-                setPhotoLiftHandoff({
-                  observationId: entry.coverObservationId!,
-                  photoUrl: entry.coverDisplayUrl!,
-                  box: measureBox(e.currentTarget),
-                  dir: "open",
-                  origin: { kind: "pets", entryId: id },
-                });
-              }}
-              onClick={(e) =>
-                openSighting(entry.coverObservationId!, entry.coverDisplayUrl!, e.currentTarget)
-              }
-            >
-              <img src={entry.coverDisplayUrl} alt="" />
-            </button>
-          ) : entry.coverDisplayUrl ? (
-            <div className="species-card-cover">
-              <img src={entry.coverDisplayUrl} alt="" />
+          {entry.coverDisplayUrl && (
+            <div className="pet-portrait">
+              {entry.coverObservationId ? (
+                <button
+                  type="button"
+                  aria-label={title}
+                  className={`species-card-cover${coverOrigin.current && liftSourceId === entry.coverObservationId ? " is-lift-source" : ""}`}
+                  data-obs-id={entry.coverObservationId}
+                  onPointerDown={(e) => {
+                    setPhotoLiftHandoff({
+                      observationId: entry.coverObservationId!,
+                      photoUrl: entry.coverDisplayUrl!,
+                      box: measureBox(e.currentTarget),
+                      dir: "open",
+                      origin: { kind: "pets", entryId: id },
+                    });
+                  }}
+                  onClick={(e) =>
+                    openSighting(entry.coverObservationId!, entry.coverDisplayUrl!, e.currentTarget)
+                  }
+                >
+                  <img src={entry.coverDisplayUrl} alt="" />
+                </button>
+              ) : (
+                <div className="species-card-cover">
+                  <img src={entry.coverDisplayUrl} alt="" />
+                </div>
+              )}
+              <PetCaption entry={entry} />
+              <button type="button" className="field-only pet-portrait-zoom" aria-label={t("detail.zoom")} onClick={() => setZoom(true)}>
+                <FieldIcon name="zoom" size={18} />
+              </button>
             </div>
-          ) : null}
+          )}
 
+          {zoom && entry.coverDisplayUrl && <PhotoViewer src={entry.coverDisplayUrl} name={title}
+            caption={entry.scientificName ?? undefined} close={() => setZoom(false)} />}
           <div className="species-card-marks">
             {entry.rarity ? (
               <span className={`rarity-badge rarity-${entry.rarity}`}>{rarityLabel(entry.rarity)}</span>
@@ -194,13 +217,16 @@ export default function CollectionPetCardPage() {
               （正常流程不产生这个状态）。整节连标题一起不渲染，与物种卡同处置。 */}
           {sightings.length > 0 ? (
             <>
-              <h2 className="section-title">{t("collection.speciesSightings")}</h2>
+              <h2 className="section-title">
+                {t("collection.speciesSightings")}
+                <small className="field-only">{t("collection.petsSightingCount", { count: sightings.length })}</small>
+              </h2>
               <div className="species-sightings">
               {sightings.map((item) => (
                 <button
                   key={item.observationId}
                   type="button"
-                  className={`species-sighting${liftSourceId === item.observationId ? " is-lift-source" : ""}`}
+                  className={`species-sighting${!coverOrigin.current && liftSourceId === item.observationId ? " is-lift-source" : ""}`}
                   data-obs-id={item.observationId}
                   onPointerDown={(e) => {
                     const media = e.currentTarget.querySelector(".species-sighting-photo");
@@ -224,7 +250,11 @@ export default function CollectionPetCardPage() {
                   <span className="muted">
                     {petBreedLabel({ domesticated: true, breedZh: item.breedZh })}
                   </span>
-                  <span className="muted">{shortDate(item.occurredAt)}</span>
+                  <span className="muted">
+                    {shortDate(item.occurredAt)}
+                    {item === firstVisit && <em className="field-only pet-first">{t("collection.firstEncounter")}</em>}
+                  </span>
+                  <span className="field-only pet-visit-arrow"><FieldIcon name="next" size={17} /></span>
                 </button>
               ))}
             </div>

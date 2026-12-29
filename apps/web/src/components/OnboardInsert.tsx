@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { t, type MessageKey } from "@biotrace/messages";
 import { useBackClose } from "../androidBack";
 import { paintOnboardBasemap, prefetchOnboardBasemap, projectOnboardLngLat } from "../onboardBasemap";
 import { prefersReducedMotion } from "../motion";
 import PageOverlay from "../PageOverlay";
-import { tripCoverFrameUrl, tripFilmFrameUrl } from "../themes";
+import { collectionTreeDoorUrl, tripCoverFrameUrl, tripFilmFrameUrl } from "../themes";
+import { fieldPlateUrl } from "../themes/tripAssets";
 
 const SAMPLE_PHOTO = "/trips/_sample-photo.jpg";
 
@@ -226,6 +227,7 @@ export default function OnboardInsert({
           <OnboardFolio
             key={item.tab}
             tab={item.tab}
+            index={index}
             ledeKey={item.ledeKey}
             last={index === LAST}
             mode={mode}
@@ -240,6 +242,7 @@ export default function OnboardInsert({
 
 function OnboardFolio({
   tab,
+  index,
   ledeKey,
   last,
   mode,
@@ -247,6 +250,7 @@ function OnboardFolio({
   onSkip,
 }: {
   tab: "trips" | "map" | "collection";
+  index: number;
   ledeKey: MessageKey;
   last: boolean;
   mode: "first" | "replay";
@@ -261,7 +265,12 @@ function OnboardFolio({
         {tab === "collection" ? <OnboardStamp /> : null}
       </div>
       <div className="onboard-colophon">
-        <p className="onboard-lede" onClick={onAdvance}>
+        <p
+          className="onboard-lede"
+          data-number={String(index + 1).padStart(2, "0")}
+          data-section={t(`nav.${tab}`)}
+          onClick={onAdvance}
+        >
           {t(ledeKey)}
         </p>
         <div className="onboard-rule" onClick={onAdvance} />
@@ -298,7 +307,7 @@ function OnboardCover() {
   return (
     <div className="onboard-cover">
       <div className="onboard-cover-window">
-        <img src={SAMPLE_PHOTO} alt="" />
+        <img src={fieldPlateUrl("squirrel")} alt="" />
       </div>
       <img className="onboard-cover-frame" src={tripCoverFrameUrl()} alt="" />
     </div>
@@ -306,8 +315,12 @@ function OnboardCover() {
 }
 
 function OnboardStamp() {
+  const tree = collectionTreeDoorUrl();
   return (
-    <div className="onboard-stamp">
+    <div
+      className="onboard-stamp"
+      style={{ "--onboard-tree": tree ? `url("${tree}")` : undefined } as CSSProperties}
+    >
       <div className="onboard-stamp-photo">
         <img src={SAMPLE_PHOTO} alt="" />
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { listenAndroidBack } from "./androidBack";
 import {
   matchPath,
@@ -13,6 +13,7 @@ import {
 import { t } from "@biotrace/messages";
 import { api, type User } from "./api";
 import ForceAppUpdateGate from "./components/ForceAppUpdateGate";
+import { FieldIcon } from "./components/FieldIcon";
 import PageOverlay from "./PageOverlay";
 import CollectionPage from "./pages/CollectionPage";
 import CollectionPetCardPage from "./pages/CollectionPetCardPage";
@@ -33,8 +34,6 @@ import MeSecurityPage from "./pages/MeSecurityPage";
 import ObservationDetailPage from "./pages/ObservationDetailPage";
 import ObservationSettlePage from "./pages/ObservationSettlePage";
 import PinLocationPage from "./pages/PinLocationPage";
-import SettleArtPreviewPage from "./pages/SettleArtPreviewPage";
-import TripBookLayer from "./components/TripBookLayer";
 import TripAlbumPage from "./pages/TripAlbumPage";
 import TripManagePage from "./pages/TripManagePage";
 import TripsPage from "./pages/TripsPage";
@@ -43,17 +42,16 @@ import { RealLocationContext } from "./realLocation";
 import { applyUserTheme, mergePersistedTheme, persistThemeIfUnset } from "./themeAccount";
 import { collectionOriginPath } from "./collectionNavigation";
 
+const SettleArtPreviewPage = import.meta.env.DEV
+  ? lazy(() => import("./pages/SettleArtPreviewPage"))
+  : null;
+
 function TripsShelf({ userId }: { userId: string }) {
   const { id } = useParams();
   return (
-    <>
-      <TripsPage activeTripId={id} bookOpen={Boolean(id)} />
-      {id ? (
-        <TripBookLayer tripId={id}>
-          <TripAlbumPage userId={userId} />
-        </TripBookLayer>
-      ) : null}
-    </>
+    <TripsPage key={userId} userId={userId} activeTripId={id}>
+      {id && <TripAlbumPage key={id} userId={userId} />}
+    </TripsPage>
   );
 }
 
@@ -124,7 +122,16 @@ function AppShell({
             <Route path="/observations/:id/pin" element={<PinLocationPage />} />
             <Route path="/observations/:id" element={<ObservationDetailPage userId={user.id} />} />
             <Route path="/settle/:id" element={<ObservationSettlePage userId={user.id} />} />
-            <Route path="/dev/settle-art" element={<SettleArtPreviewPage />} />
+            {SettleArtPreviewPage && (
+              <Route
+                path="/dev/settle-art"
+                element={
+                  <Suspense fallback={null}>
+                    <SettleArtPreviewPage />
+                  </Suspense>
+                }
+              />
+            )}
             <Route path="/map" element={<MapPage />} />
             <Route path="/collection" element={<CollectionLayout userId={user.id} />}>
               <Route index element={null} />
@@ -185,17 +192,18 @@ function AppShell({
           ) : null}
         </main>
         <nav className="nav">
-          <NavLink to="/" end>
-            {t("nav.trips")}
+          <NavLink to="/" end className={({ isActive }) =>
+            isActive || (!collectionHeld && /^\/(trips|observations|settle)\//.test(location.pathname)) ? "active" : undefined}>
+            <FieldIcon name="trips" />{t("nav.trips")}
           </NavLink>
-          <NavLink to="/map">{t("nav.map")}</NavLink>
+          <NavLink to="/map"><FieldIcon name="map" />{t("nav.map")}</NavLink>
           <NavLink
             to="/collection"
             className={({ isActive }) => (isActive || collectionHeld ? "active" : undefined)}
           >
-            {t("nav.collection")}
+            <FieldIcon name="collection" />{t("nav.collection")}
           </NavLink>
-          <NavLink to="/me">{t("nav.me")}</NavLink>
+          <NavLink to="/me"><FieldIcon name="me" />{t("nav.me")}</NavLink>
         </nav>
       </div>
     </RealLocationContext.Provider>

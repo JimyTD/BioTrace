@@ -14,9 +14,12 @@
  * ⚠ 这个文件**不要**从 themes/index.ts 再导出。它 import 了组件，
  * 而组件 import 那个桶文件；一转出去就成环。用的人直接 `from "../themes/slots"`。
  */
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 
-import type { Rarity } from "../api";
+import type { Rarity, Trip } from "../api";
+import { FieldShelf } from "../components/journey/FieldShelf";
+import { DaylightShelf } from "../components/journey/DaylightShelf";
+import { FieldSpeciesCover, PlainSpeciesCover } from "../components/SpeciesCover";
 import type { MotionBox } from "../motion";
 import { ClearRankChip } from "../components/ClearRankChip";
 import { ClearRevealStage } from "../components/ClearRevealStage";
@@ -92,6 +95,18 @@ export type RaritySealProps = { rarity: Rarity };
 
 export type SettleStagePhase = "sealed" | "revealing" | "open";
 
+export type SpeciesCoverProps = {
+  name: string;
+  scientific: string | null;
+  rarity: Rarity;
+  photo: string;
+  date: string;
+  observationId: string | null;
+  lifting: boolean;
+  open: (source: HTMLElement) => void;
+  zoom: () => void;
+};
+
 /**
  * 开包舞台。
  * `sealed → revealing` 由页面上的按钮推（用户动作，归骨架）；
@@ -101,6 +116,9 @@ export type SettleStageProps = {
   phase: SettleStagePhase;
   photoUrl: string;
   photoAlt?: string;
+  name?: string;
+  scientific?: string | null;
+  openAction?: { label: string; onOpen?: () => void };
   rarity: Rarity | null;
   onRevealed: () => void;
   /**
@@ -111,6 +129,19 @@ export type SettleStageProps = {
    * 摆左摆右、用不用得上，是皮肤自己的事。
    */
   mark?: { when?: string | null; where?: string | null };
+};
+
+export type TripShelfProps = {
+  trips: Trip[];
+  initialId?: string;
+  pinnedId?: string;
+  activeTripId?: string;
+  loading: boolean;
+  error: string | null;
+  add: (mode: "new" | "join", value: string) => Promise<void>;
+  onOpen: (trip: Trip, cover: HTMLElement) => void;
+  onSelect: (id: string) => void;
+  children?: ReactNode;
 };
 
 // ── 登记表 ─────────────────────────────────────────────────────
@@ -124,6 +155,8 @@ export type SettleStageProps = {
  * 它自己就是整个页面，用槽位包不住。见 src/components/SpeciesTree3D.tsx。
  */
 export type ThemeSlots = {
+  speciesCover: ComponentType<SpeciesCoverProps>;
+  tripShelf: ComponentType<TripShelfProps>;
   raritySeal: ComponentType<RaritySealProps>;
   settleStage: ComponentType<SettleStageProps>;
   lift: LiftPlayer;
@@ -142,8 +175,10 @@ export type SlotName = keyof ThemeSlots;
  */
 type SlotTable = { [K in SlotName]?: () => ThemeSlots[K] };
 
-/** 缺省实现＝日光那套物件。必须全，别的皮肤都靠它兜底。用户默认是清透，覆盖写在 THEME_SLOTS 里。 */
+/** 缺省实现＝日光那套物件。必须全，别的皮肤都靠它兜底。用户默认是随行影集，覆盖写在 THEME_SLOTS 里。 */
 const DEFAULT_SLOTS: Required<SlotTable> = {
+  speciesCover: () => PlainSpeciesCover,
+  tripShelf: () => DaylightShelf,
   raritySeal: () => SettleRaritySeal,
   settleStage: () => SettlePackStage,
   lift: () => flyEaseOut,
@@ -154,9 +189,9 @@ const DEFAULT_SLOTS: Required<SlotTable> = {
 /** 各皮肤自己的实现。没列的槽位自动落回 DEFAULT_SLOTS。 */
 const THEME_SLOTS: Partial<Record<ThemeId, SlotTable>> = {
   // daylight 就是缺省实现，不必登记
-  // 清透里没有可撕的壳：开包是「照片由糊到清地显出来」，稀有度是一枚淡彩药丸，
-  // 不是封蜡章。这几块换的是物件本身，不是颜色，所以走槽位而不是 token。
   clear: {
+    speciesCover: () => FieldSpeciesCover,
+    tripShelf: () => FieldShelf,
     settleStage: () => ClearRevealStage,
     raritySeal: () => ClearRankChip,
   },
@@ -164,7 +199,7 @@ const THEME_SLOTS: Partial<Record<ThemeId, SlotTable>> = {
 
 /**
  * 取当前皮肤的槽位实现，没登记就回退 DEFAULT_SLOTS（日光那套物件）。
- * 用户默认皮肤是清透，但它覆盖的槽位只对清透自己生效，不能拿去给没登记的皮肤兜底。
+ * 用户默认皮肤是随行影集，但它覆盖的槽位只对随行影集自己生效，不能拿去给没登记的皮肤兜底。
  *
  * 和资源 helper 一样在渲染时现取，所以切皮肤后要整棵树重渲才会变——
  * 现在切皮肤走的是「我的 → 外观」再返回，天然会重渲。

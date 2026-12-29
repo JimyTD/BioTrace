@@ -17,6 +17,7 @@ export function CollectionReelCard({ entry, index, href = entry.href, origin = "
   const rankTitle = hasMessage(rankKey) ? t(rankKey as MessageKey) : entry.rarity ?? "";
   const photo = entry.coverDisplayUrl && entry.coverDisplayUrl !== failedUrl ? entry.coverDisplayUrl : null;
   return <Link className="collection-reel-card" to={href} state={origin ? { from: origin } : undefined} onClick={onNavigate} aria-label={name}>
+    {entry.rarity && entry.rarity !== "N" && <span aria-hidden="true" className={`field-only collection-foil rarity-${entry.rarity}`} />}
     <span className="collection-reel-index" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
     <div className="collection-reel-photo">
       {photo ? <img src={photo} alt="" loading="eager" decoding="async" draggable={false} onError={() => setFailedUrl(photo)} /> : <MeRowIcon name="species" />}

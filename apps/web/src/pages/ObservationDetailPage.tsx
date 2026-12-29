@@ -5,6 +5,8 @@ import { acceptedScientificIfDifferent, api, type Observation, type Taxonomy } f
 import { identifyDisplayName } from "../identifyLabel";
 import { useBackClose } from "../androidBack";
 import ConfirmDialog from "../components/ConfirmDialog";
+import { FieldIcon } from "../components/FieldIcon";
+import { PhotoViewer } from "../components/PhotoViewer";
 import { ListTag, ListTagRow } from "../components/ListTagRow";
 import ReidentifyDialog from "../components/ReidentifyDialog";
 import {
@@ -18,7 +20,7 @@ import {
 import SoftEncounterSeal from "../components/SoftEncounterSeal";
 import KeepsakeSeal from "../components/KeepsakeSeal";
 import { hasValidCoords } from "../geo";
-import { peekObservation, rememberObservation } from "../pageCache";
+import { peekCollection, peekObservation, rememberObservation } from "../pageCache";
 import { petBreedLabel } from "../petIdentity";
 import { containedImageBox, decodeIfSimilarAspect, playPhotoLift } from "../photoLift";
 import {
@@ -163,6 +165,42 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
   const heroRef = useRef<HTMLImageElement | null>(null);
   const liftPlayed = useRef(false);
   const [liftLanded, setLiftLanded] = useState(false);
+  const [viewing, setViewing] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const lookup = useRef(0);
+
+  useEffect(() => {
+    setFinding(false);
+    setViewing(false);
+    return () => { lookup.current++; };
+  }, [id]);
+
+  async function showCard() {
+    if (!obs?.taxonKey || finding) return;
+    if (liftOpen && liftOpen.origin.kind !== "album") {
+      goBackToAlbum();
+      return;
+    }
+    const request = ++lookup.current;
+    setFinding(true);
+    setError(null);
+    try {
+      const cache = userId ? peekCollection(userId) : null;
+      const cached = obs.domesticated ? cache?.petEntries : cache?.entries;
+      let entry = cached?.find(item => item.taxonKey === obs.taxonKey);
+      if (!entry) {
+        const result = await (obs.domesticated ? api.listPetCollection() : api.listCollection());
+        entry = result.entries.find(item => item.taxonKey === obs.taxonKey);
+      }
+      if (lookup.current !== request) return;
+      if (entry) navigate(`/collection/${obs.domesticated ? "pets" : "species"}/${entry.id}`);
+      else setError(t("detail.cardMissing"));
+    } catch {
+      if (lookup.current === request) setError(t("collection.loadFailed"));
+    } finally {
+      if (lookup.current === request) setFinding(false);
+    }
+  }
 
   useEffect(() => {
     const state = location.state as { locationSaved?: boolean } | null;
@@ -254,6 +292,9 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
     });
     return () => {
       cancelled = true;
+      liftPlayed.current = false;
+      hero.style.visibility = "";
+      fadeEl.style.opacity = "";
     };
   }, [liftOpen]);
 
@@ -385,12 +426,33 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
         </Link>
       </div>
 
-      {photoSrc ? <img className="detail-hero" ref={heroRef} src={photoSrc} alt={title} /> : null}
+      {photoSrc && (
+        <button type="button" className="detail-view" onClick={() => setViewing(true)} aria-label={t("detail.zoom")}>
+          <img className="detail-hero" ref={heroRef} src={photoSrc} alt={title}
+            onError={() => {
+              if (obs && photoSrc !== obs.displayUrl) setHeroSrc(obs.displayUrl);
+            }} />
+          <span className="detail-imprint field-only">
+            {obs && hasCoords && <span><FieldIcon name="pin" size={15}/>{locationText(obs)}</span>}
+            {obs?.capturedAt && <time dateTime={obs.capturedAt}>{new Date(obs.capturedAt).toLocaleDateString()}</time>}
+            <FieldIcon name="zoom" size={17}/>
+          </span>
+        </button>
+      )}
+      {viewing && photoSrc && <PhotoViewer src={obs ? heroUrl(obs) : photoSrc} fallback={obs?.displayUrl}
+        name={title} caption={obs ? [obs.locationLabel, obs.capturedAt && new Date(obs.capturedAt).toLocaleString()].filter(Boolean).join(" · ") : undefined}
+        close={() => setViewing(false)} />}
 
       {obs ? (
       <>
       <header className="page-head">
         <h1 className="page-title">{title}</h1>
+        {!noCollection && obs.status === "settled" && obs.taxonKey && (
+          <button type="button" className="detail-card-link text-link" disabled={finding} onClick={() => void showCard()}>
+            {finding ? t("app.loading") : t(obs.domesticated ? "detail.petCard" : "detail.speciesCard")}
+            <FieldIcon name="go" size={16}/>
+          </button>
+        )}
         {!noCatalogEntry && obs.scientificName ? (
           <p className="lede detail-scientific">{obs.scientificName}</p>
         ) : null}
@@ -458,7 +520,7 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
           {obs.description ? <p className="muted detail-caption">{obs.description}</p> : null}
         </section>
       ) : !noCatalogEntry ? (
-        <section className="detail-block">
+        <section className="detail-block detail-intro">
           <h2 className="section-title">{t("detail.blurb")}</h2>
           {obs.blurb ? (
             <p className="blurb">{obs.blurb}</p>

@@ -1,0 +1,166 @@
+.ft-app {
+  --ft-sheet-shadow: 0 18px 52px #162f3538;
+  --ft-pad: clamp(16px, 5.2vw, 24px);
+  grid-template-columns: minmax(0, 1fr);
+}
+.ft-main.content {
+  scrollbar-gutter: auto;
+  padding: 0;
+  width: min(100%, 720px);
+  overflow-anchor: none;
+}
+.ft-main.ft-shelf { padding: 22px var(--ft-pad) 26px; }
+.ft-main .trip-book-pages { padding: 0; scrollbar-width: none; }
+.ft-main .trip-book-mat { background: var(--fa-bg); }
+.ft-main .journey-shelf { margin-block: 0; }
+.ft-main .journey-shelf.is-portrait { height: 100%; min-height: fit-content; }
+.ft-main .journey-deck { padding-block: 28px 12px; }
+.ft-main .journey-directory { font-size: 13px; }
+.ft-main .fa-scene:has(.ft-tree, .ft-atlas) { height: 100%; animation: none; }
+.ft-top { color: var(--fa-ink); }
+.ft-tabs {
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 6px;
+  padding: 7px max(10px, (100vw - 650px)/2) max(7px, env(safe-area-inset-bottom));
+  background: var(--fa-glass);
+  border-top: 1px solid var(--fa-rule);
+}
+.ft-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--fa-muted);
+  border-radius: var(--radius-btn);
+  font-weight: 500;
+}
+.ft-tabs button[aria-current] { background: var(--nav-active-bg); color: var(--nav-active-ink); font-weight: 650; }
+.ft-tabs button:active { background: var(--fa-soft); }
+.ft-start { display: block; }
+.ft-start .ft-main { height: 100dvh; }
+.ft-preview {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 12px;
+  color: var(--fa-muted);
+  padding-left: 12px;
+}
+.ft-start .ft-preview {
+  position: absolute;
+  z-index: 12;
+  right: max(20px, (100vw - 440px)/2);
+  top: max(7px,env(safe-area-inset-top));
+  padding-inline: 10px;
+  border-radius: var(--radius-btn);
+  background: color-mix(in srgb, var(--fa-bg) 84%, transparent);
+}
+
+.ft-toast {
+  position: fixed;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 75;
+  padding: 11px 22px;
+  width: max-content;
+  max-width: 85%;
+  background: var(--fa-ink);
+  color: white;
+  border-radius: var(--radius-btn);
+  font-size: 13px;
+  box-shadow: var(--fa-shadow);
+  pointer-events: none;
+}
+.ft-blank {
+  padding: 56px var(--ft-pad);
+  text-align: center;
+  color: var(--fa-muted);
+}
+.ft-blank h2 { font: 700 21px var(--fa-serif); color: var(--fa-ink); margin: 15px 0 7px; }
+.ft-blank p { font-size: 14px; margin: 9px 0 23px; }
+.ft-network, .ft-update { padding-top: 16dvh; }
+.ft-network .fa-snail { width: 78px; margin: auto; color: var(--fa-green); }
+.ft-network button, .ft-update button { min-width: 144px; }
+.ft-placeholder {
+  margin: 0 auto 30px;
+  width: min(68%, 30dvh);
+  aspect-ratio: 4 / 5;
+  border: 14px solid var(--fa-paper);
+  border-bottom-width: 54px;
+  border-left-width: 21px;
+  border-left-color: var(--fa-soft);
+  border-radius: 4px;
+  background: linear-gradient(110deg, var(--fa-soft) 35%, var(--fa-bg) 50%, var(--fa-soft) 65%) 100% 50% / 300%;
+  box-shadow: var(--fa-shadow);
+}
+.ft-app:not(.fa-reduced) .ft-placeholder { animation: ft-placeholder 1.45s ease infinite; }
+@keyframes ft-placeholder { to { background-position: 0 50%; } }
+.ft-app .ft-action { display: inline-flex; align-items: center; min-height: 44px; color: var(--fa-green); font-size: 14px; }
+.ft-app .ft-note { color: var(--fa-muted); font-size: 13px; line-height: 1.7; margin: 0 0 12px; }
+.ft-app .btn { min-height: 44px; }
+.ft-full { width: 100%; margin-top: 16px; }
+.ft-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.ft-pair button { font-size: 14px; }
+
+.ft-sheet {
+  margin: auto auto 0;
+  width: min(100%, 480px);
+  max-width: 100%;
+  max-height: min(92dvh, 804px);
+  padding: 0;
+  border: 0;
+  box-shadow: var(--ft-sheet-shadow);
+  color: var(--fa-ink);
+  background: var(--modal-bg);
+  border-radius: 24px 24px 0 0;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.ft-sheet::backdrop { background: var(--modal-scrim); backdrop-filter: blur(4px); }
+.ft-sheet-inner { padding: 12px var(--ft-pad) max(26px,env(safe-area-inset-bottom)); }
+.ft-sheet-inner > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.ft-sheet-inner > header h2 { font-size: 19px; margin: 0; }
+.ft-sheet-inner > header button { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -9px; }
+.ft-sheet input, .ft-sheet textarea { width: 100%; font-size: 16px; }
+.ft-sheet input[type="checkbox"] { width: auto; }
+.ft-sheet textarea { resize: vertical; }
+.ft-jumps > div { display: grid; grid-template-columns: 45px 1fr; gap: 10px; padding: 11px 0; border-top: 1px solid var(--fa-rule); }
+.ft-jumps strong { margin-top: 11px; font-size: 13px; font-weight: 600; }
+.ft-jumps > div > div, .ft-scenarios { display: flex; gap: 6px; flex-wrap: wrap; }
+.ft-jumps button, .ft-scenarios button {
+  min-height: 41px;
+  font-size: 13px;
+  color: var(--fa-green);
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--fa-soft);
+}
+.ft-jumps button:disabled { opacity: .42; cursor: default; }
+.ft-scenarios { margin-top: 10px; }
+.ft-scenarios button { flex: 1; background: var(--accent-soft); color: var(--fa-ink); }
+.ft-jumps button:not(:disabled):hover, .ft-scenarios [aria-pressed=true] { color: var(--cta-ink); background: var(--fa-green); }
+@media (max-width: 350px) {
+  .ft-tabs { gap: 3px; }
+  .ft-tabs button { gap: 4px; font-size: 12px; }
+  .ft-tabs button svg { width: 17px; }
+}
+@media (max-height: 670px) {
+  .ft-main.ft-shelf { padding-block: 10px; }
+  .ft-main .journey-deck { padding-block: 12px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .ft-app:not(.fa-reduced) .ft-sheet[open] { animation: ft-rise .24s cubic-bezier(.22,.76,.3,1); }
+  @keyframes ft-rise { from { opacity: .5; transform: translateY(18px); } }
+}
+.fa-reduced .journey-slot, .fa-reduced .journey-meter span { transition: none; }

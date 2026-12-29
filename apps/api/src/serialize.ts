@@ -160,6 +160,7 @@ export function serializeCollectionEntry(
   entry: CollectionEntry,
   coverDisplayUrl?: string | null,
   opts?: {
+    sightingCount?: number;
     alertIntroduced?: boolean;
     taxonomy?: Taxonomy | null;
     /** 该物种是否在中国境内拍过；false 时不套中国名录。缺省视为拍过。 */
@@ -170,6 +171,7 @@ export function serializeCollectionEntry(
     id: entry.id,
     taxonKey: entry.taxonKey,
     commonName: entry.commonName,
+    sightingCount: opts?.sightingCount,
     scientificName: entry.scientificName,
     rarity: entry.rarity,
     /** 该种任意已结算观察曾命中引入警示（图鉴轻标；详情仍看单条观察）。 */

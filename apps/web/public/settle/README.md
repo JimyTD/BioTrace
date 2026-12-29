@@ -11,5 +11,6 @@
 | `rarity-seal-xr.svg` | 透明矢量 mask | XR 六角异形章 |
 
 叠层禁止带纸色底垫。位图：绿幕 `#00FF00` → `python scripts/chroma_key_green.py`（勿对硬边壳用 rembg）。  
-**预览**：打开同目录 [`preview.html`](./preview.html)（静态页，见手册 §7.2）。  
+**日光旧版静态预览**仅供本地走查。运行 `pnpm dev:web` 后访问 `/devpages/settle-legacy.html`。
+
 规范：`docs/features/皮肤主题.md` 的资源分层约定。

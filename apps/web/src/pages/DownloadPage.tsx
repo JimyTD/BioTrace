@@ -35,7 +35,7 @@ export default function DownloadPage() {
   return (
     <div className="login-screen">
       <div className="login-page">
-        <div className="login-page-front">
+        <div className="login-page-front login-download">
           <div className="login-mast">
             <img className="brand-mark" src="/brand/icon-tile-framed.svg" alt="" width={76} height={76} />
             <h1 className="login-brand">{t("app.name")}</h1>

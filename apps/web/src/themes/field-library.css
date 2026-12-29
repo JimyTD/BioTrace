@@ -1,0 +1,488 @@
+[data-theme="clear"] .page-collection .collection-heading {
+  align-items: center;
+  gap: 10px;
+  padding: 6px 5px 19px;
+  margin: 0;
+}
+[data-theme="clear"] .page-collection .page-title,
+[data-theme="clear"] .collection-returns h2,
+[data-theme="clear"] .page-collection-species .page-title,
+[data-theme="clear"] .page-collection-pets .page-title,
+[data-theme="clear"] .page-pet-card .page-title {
+  margin: 0;
+  font: 650 28px/1.35 var(--fa-serif);
+  letter-spacing: .09em;
+}
+[data-theme="clear"] .page-collection .lede { color: var(--fa-muted); font-size: 12px; }
+[data-theme="clear"] .collection-total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: baseline;
+  gap: 6px;
+  padding-block: 10px;
+}
+[data-theme="clear"] .collection-total .collection-visits {
+  display: block;
+  flex-basis: 100%;
+  text-align: right;
+  white-space: nowrap;
+}
+[data-theme="clear"] .collection-total strong { font-size: 20px; color: var(--fa-ink); }
+[data-theme="clear"] .collection-total > span { color: var(--fa-muted); font-size: 13px; }
+[data-theme="clear"] .page-collection .collection-reel {
+  --reel-card-width: 190px;
+  --reel-control: var(--fa-soft);
+  --collection-count: var(--fa-muted);
+}
+[data-theme="clear"] .page-collection .reel-window {
+  height: 282px;
+  background: linear-gradient(180deg, transparent, var(--fa-soft) 50%, transparent);
+}
+[data-theme="clear"] .page-collection .reel-track { top: 17px; }
+[data-theme="clear"] .page-collection .reel-position { font-size: 12px; }
+[data-theme="clear"] .page-collection .reel-all { color: var(--fa-green); font-size: 14px; }
+[data-theme="clear"] .page-collection .collection-reel-card {
+  position: relative;
+  grid-template-rows: 23px auto auto;
+  padding: 0 10px 10px;
+  background: var(--fa-paper);
+  border: 0;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-shadow);
+  transition: translate .24s ease-out;
+}
+[data-theme="clear"] .collection-reel-card .collection-foil {
+  display: block;
+  position: absolute;
+  pointer-events: none;
+  inset: 3px;
+  border-radius: var(--fa-card-radius);
+  background: var(--fa-metal);
+  padding: 1.5px;
+  -webkit-mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(currentColor 0 0) content-box, linear-gradient(currentColor 0 0);
+  mask-composite: exclude;
+}
+[data-theme="clear"] .page-collection .collection-reel-index {
+  font: 11px/1 var(--fa-mono);
+  padding: 8px 2px 0;
+}
+[data-theme="clear"] .page-collection .collection-reel-index::before { content: "№ "; }
+[data-theme="clear"] .page-collection .collection-reel-caption {
+  color: var(--fa-ink);
+  grid-template-rows: 23px 16px;
+  row-gap: 2px;
+  padding: 9px 2px 4px;
+}
+[data-theme="clear"] .page-collection .collection-reel-name { font: 700 18px/1.25 var(--fa-serif); letter-spacing: .04em; }
+[data-theme="clear"] .page-collection .collection-reel-latin,
+[data-theme="clear"] .collection-returns i,
+[data-theme="clear"] .species-index .species-index-sci,
+[data-theme="clear"] .pet-caption i {
+  font: italic 14px/1.2 Georgia, serif;
+  color: var(--fa-muted);
+}
+[data-theme="clear"] .page-collection .collection-reel-latin { font-size: 13px; }
+[data-theme="clear"] .page-collection .collection-reel-rank,
+[data-theme="clear"] .pet-caption .rarity-badge,
+[data-theme="clear"] .page-pet-card .rarity-badge,
+[data-theme="clear"] .species-index .rarity-badge {
+  place-content: center;
+  min-width: 27px;
+  min-height: 21px;
+  padding: 4px 6px;
+  font: 700 11px/1.25 var(--font-sans);
+  border-radius: var(--fa-card-radius);
+  color: var(--fa-mark-ink);
+  background: var(--fa-metal);
+}
+[data-theme="clear"] .page-collection .collection-links {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  border: 0;
+  margin: 18px 5px 8px;
+  gap: 20px;
+}
+[data-theme="clear"] .page-collection .collection-door {
+  display: grid;
+  grid-template-columns: 43px 1fr 15px;
+  gap: 9px;
+  color: var(--fa-green);
+  min-height: 76px;
+  border-top: 1px solid var(--fa-rule);
+  padding-block: 13px;
+}
+[data-theme="clear"] .page-collection .collection-door-copy strong { color: var(--fa-ink); font-size: 15px; font-weight: 650; }
+[data-theme="clear"] .page-collection .collection-door-copy > span { color: var(--fa-muted); }
+[data-theme="clear"] .page-collection .collection-door-arrow { width: auto; font-size: 15px; }
+[data-theme="clear"] .page-collection .collection-tree-door,
+[data-theme="clear"] .page-collection .collection-door > .me-row-icon { width: 100%; height: 48px; }
+[data-theme="clear"] .page-collection .collection-door:has(.collection-pet-photo) > .me-row-icon { display: none; }
+[data-theme="clear"] .collection-pet-photo {
+  display: block;
+  object-fit: cover;
+  border-radius: 50%;
+  width: 100%;
+  aspect-ratio: 1;
+}
+[data-theme="clear"] .collection-returns {
+  display: block;
+  margin-inline: 5px;
+  padding-top: 20px;
+  border-top: 1px solid var(--fa-rule);
+}
+[data-theme="clear"] .collection-returns h2 { font-size: 19px; margin-bottom: 6px; }
+[data-theme="clear"] .collection-returns > a,
+[data-theme="clear"] .species-index-row {
+  display: grid;
+  grid-template-columns: 50px minmax(0,1fr) auto;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 76px;
+  padding: 10px 0;
+  text-align: left;
+}
+[data-theme="clear"] .collection-returns > a + a { border-top: 1px solid var(--fa-rule); }
+[data-theme="clear"] .collection-returns img,
+[data-theme="clear"] .species-index-thumb {
+  width: 50px;
+  height: 50px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+[data-theme="clear"] .collection-returns strong,
+[data-theme="clear"] .collection-returns i {
+  display: block;
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-theme="clear"] .collection-returns strong,
+[data-theme="clear"] .species-index-copy strong { font-size: 15px; font-weight: 600; }
+[data-theme="clear"] .collection-returns > a > span:last-child { font-size: 13px; color: var(--fa-green); }
+[data-theme="clear"] .species-toolbar .input { font-size: 16px; width: 100%; margin-bottom: 4px; }
+[data-theme="clear"] .species-chips { gap: 7px; }
+[data-theme="clear"] .species-chip {
+  min-height: 36px;
+  min-width: 38px;
+  border-radius: var(--radius-sm);
+  padding: 6px 11px;
+  font-size: 13px;
+  color: var(--fa-green);
+  background: var(--fa-soft);
+  border: none;
+}
+[data-theme="clear"] .species-chip.is-on { color: var(--input-bg); background: var(--fa-green); }
+[data-theme="clear"] .species-sort {
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 0 7px;
+  border-bottom: 1px solid var(--fa-rule);
+  color: var(--fa-muted);
+  font-size: 13px;
+}
+[data-theme="clear"] .species-sort output,
+[data-theme="clear"] .species-sort select { display: block; }
+[data-theme="clear"] .species-sort select {
+  background: transparent;
+  color: var(--fa-green);
+  border: 0;
+  min-height: 40px;
+  font: inherit;
+}
+[data-theme="clear"] .species-sort-btn { display: none; }
+[data-theme="clear"] .species-index {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+  margin-top: -12px;
+}
+[data-theme="clear"] .species-index-row { position: relative; border-color: var(--fa-rule); }
+[data-theme="clear"] .species-index-copy { grid-column: 2 / 4; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+[data-theme="clear"] .species-index-copy strong,
+[data-theme="clear"] .species-index-sci { grid-column: 1; }
+[data-theme="clear"] .species-index-marks { display: contents; }
+[data-theme="clear"] .species-index-marks .rarity-badge { grid-column: 2; grid-row: 1/3; align-self: center; }
+[data-theme="clear"] .species-index-marks .list-tag,
+[data-theme="clear"] .species-index-copy .list-tag-row { grid-column: 1 / -1; margin: 3px 0 0; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-theme="clear"] .page-collection .collection-reel-card:hover { translate: 0 -3px; }
+}
+@media (max-width: 355px) {
+  [data-theme="clear"] .page-collection .collection-links { gap: 12px; margin-inline: 0; }
+  [data-theme="clear"] .page-collection .collection-door { grid-template-columns: 35px 1fr 12px; gap: 6px; }
+  [data-theme="clear"] .page-collection .reel-footer { gap: 4px; }
+  [data-theme="clear"] .page-collection .reel-position { font-size: 11px; }
+  [data-theme="clear"] .species-index-row { gap: 9px; }
+}
+
+[data-theme="clear"] .page-collection-pets,
+[data-theme="clear"] .page-pet-card {
+  max-width: 470px;
+  margin-inline: auto;
+  color: var(--fa-ink);
+}
+[data-theme="clear"] .page-collection-pets .pet-plates { gap: 22px; }
+[data-theme="clear"] .pet-summary,
+[data-theme="clear"] .page-pet-card .section-title {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  margin: 0;
+  font: 650 19px/1.5 var(--fa-serif);
+}
+[data-theme="clear"] .pet-summary .me-row-icon { background: transparent; color: var(--fa-green); width: 24px; }
+[data-theme="clear"] .pet-summary .me-row-icon svg { width: 24px; height: 24px; }
+[data-theme="clear"] .pet-summary strong { margin-right: auto; }
+[data-theme="clear"] .pet-summary > span:not(.me-row-icon),
+[data-theme="clear"] .page-pet-card .section-title small {
+  color: var(--fa-muted);
+  font: 400 13px/1.45 var(--font-sans);
+}
+[data-theme="clear"] .page-collection-pets .pet-plate {
+  --mount-lip-top: 11px;
+  --mount-lip-right: 11px;
+  --mount-lip-bottom: auto;
+  --mount-lip-left: 11px;
+  transform: none;
+}
+[data-theme="clear"] .page-collection-pets .pet-plate-mount,
+[data-theme="clear"] .page-pet-card .pet-portrait {
+  border-radius: var(--fa-card-radius);
+  background: var(--fa-paper);
+  box-shadow: var(--fa-shadow);
+}
+[data-theme="clear"] .page-collection-pets .pet-plate:hover .pet-plate-mount,
+[data-theme="clear"] .page-collection-pets .pet-plate:focus-visible .pet-plate-mount,
+[data-theme="clear"] .page-pet-card .pet-portrait { box-shadow: var(--fa-lift); }
+[data-theme="clear"] .page-collection-pets .pet-plate-name { display: none; }
+[data-theme="clear"] .pet-caption {
+  display: grid;
+  grid-area: lip-bottom;
+  z-index: 2;
+  min-width: 0;
+  align-items: center;
+  padding: 13px 4px 14px;
+  grid-template-columns: minmax(0, max-content) auto;
+  justify-content: start;
+  gap: 2px 9px;
+}
+[data-theme="clear"] .pet-caption > strong,
+[data-theme="clear"] .pet-caption > i {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-theme="clear"] .pet-caption > strong { font: 700 20px/1.3 var(--fa-serif); letter-spacing: .06em; }
+[data-theme="clear"] .pet-caption > i { grid-column: 1 / -1; }
+[data-theme="clear"] .pet-plate .pet-caption { margin-right: 28%; }
+[data-theme="clear"] .page-collection-pets .pet-plate-count {
+  font: 400 13px/1.45 var(--font-sans);
+  letter-spacing: 0;
+  color: var(--fa-muted);
+}
+[data-theme="clear"] .page-collection-pets .pet-plate-count::after { content: " →"; color: var(--fa-green); }
+[data-theme="clear"] .page-pet-card .pet-portrait {
+  position: relative;
+  margin: 0 auto 12px;
+  padding: 11px 11px 0;
+  width: min(100%,320px);
+}
+[data-theme="clear"] .page-pet-card .species-card-cover { box-shadow: none; border-radius: var(--fa-card-radius); }
+[data-theme="clear"] .page-pet-card .species-card-cover img { aspect-ratio: 1; }
+[data-theme="clear"] .page-pet-card:has(.pet-portrait) .page-head :is(.page-title,.lede),
+[data-theme="clear"] .page-pet-card:has(.pet-portrait) .species-card-marks .rarity-badge { display: none; }
+[data-theme="clear"] .pet-portrait-zoom {
+  position: absolute;
+  display: block;
+  top: 18px;
+  right: 18px;
+  padding: 11px;
+  line-height: 0;
+  background: var(--fa-glass);
+  border-radius: var(--fa-card-radius);
+  border: 0;
+  cursor: zoom-in;
+  color: var(--fa-green);
+}
+[data-theme="clear"] .page-pet-card .species-card-marks .muted { font-size: 13px; margin-left: auto; }
+[data-theme="clear"] .page-pet-card .section-title { border-top: 1px solid var(--fa-rule); padding-top: 19px; margin-top: 9px; }
+[data-theme="clear"] .page-pet-card .section-title small { display: block; margin-left: auto; }
+[data-theme="clear"] .page-pet-card .species-sightings { grid-template-columns: minmax(0,1fr); gap: 0; }
+[data-theme="clear"] .page-pet-card .species-sighting {
+  grid-template-columns: 55px minmax(0,1fr) auto;
+  grid-template-rows: auto auto;
+  padding: 12px 0;
+  gap: 3px 12px;
+  align-items: center;
+}
+[data-theme="clear"] .page-pet-card .species-sighting + .species-sighting { border-top: 1px solid var(--fa-rule); }
+[data-theme="clear"] .page-pet-card .species-sighting-photo { grid-row: 1 / 3; }
+[data-theme="clear"] .page-pet-card .species-sighting strong { font-size: 15px; }
+[data-theme="clear"] .page-pet-card .species-sighting .muted { font-size: 13px; grid-column: 2; }
+[data-theme="clear"] .page-pet-card .species-sighting strong + .muted { grid-row: 1; grid-column: 3; max-width: 32vw; overflow-wrap: anywhere; }
+[data-theme="clear"] .pet-first {
+  display: inline-block;
+  margin-left: 7px;
+  font: 600 12px var(--fa-serif);
+  color: var(--fa-green);
+}
+[data-theme="clear"] .page-pet-card .species-sighting .pet-visit-arrow {
+  display: block;
+  grid-row: 2;
+  grid-column: 3;
+  justify-self: end;
+  color: var(--fa-muted);
+}
+[data-theme="clear"] .page-pet-card .species-sighting:active { background: var(--fa-soft); }
+
+[data-theme="clear"] .field-tree-index button,
+[data-theme="clear"] .field-tree-switch {
+  border: 0;
+  font-family: var(--font-sans);
+  color: var(--fa-ink);
+  cursor: pointer;
+}
+[data-theme="clear"] .page-tree3d .tree3d-crumb { top: 12px; max-width: calc(100% - 120px); }
+[data-theme="clear"] .page-tree3d .tree3d-crumb button { min-height: 34px; font-size: 12px; }
+[data-theme="clear"] .page-tree3d .tree3d-card { bottom: 24px; gap: 8px; }
+[data-theme="clear"] .page-tree3d .tree3d-card-h b { overflow-wrap: anywhere; }
+[data-theme="clear"] .page-tree3d .tree3d-card-h i,
+[data-theme="clear"] .page-tree3d .tree3d-card-m,
+[data-theme="clear"] .page-tree3d .tree3d-stat {
+  color: var(--fa-muted);
+  font-size: 11px;
+}
+[data-theme="clear"] .page-tree3d .tree3d-card-x { width: 32px; height: 32px; align-self: center; font-size: 18px; }
+[data-theme="clear"] .page-tree3d .tree3d-card-go { min-height: 44px; border-radius: var(--fa-card-radius); padding-inline: 10px; }
+[data-theme="clear"] .page-tree3d .tree3d-sheet { background: var(--fa-bg); padding: 12px 20px 25px; }
+[data-theme="clear"] .page-tree3d .tree3d-sheet header > * { margin: 0; }
+[data-theme="clear"] .page-tree3d .tree3d-sheet .back { min-height: 44px; color: var(--fa-green); font-size: 14px; }
+[data-theme="clear"] .page-tree3d .tree3d-sheet h2 { font-family: var(--fa-serif); }
+[data-theme="clear"] .page-tree3d .tree3d-sheet .grid { grid-template-columns: repeat(auto-fill,minmax(min(140px, 45%),1fr)); }
+[data-theme="clear"] .page-tree3d .tree3d-sheet .cell {
+  padding: 8px 8px 12px;
+  border-radius: var(--fa-card-radius);
+  background: var(--fa-paper);
+  box-shadow: var(--fa-shadow);
+  align-content: start;
+  min-width: 0;
+}
+[data-theme="clear"] .page-tree3d .tree3d-sheet .cell .art { border-radius: var(--fa-card-radius); box-shadow: none; margin-bottom: 5px; }
+[data-theme="clear"] .page-tree3d .tree3d-sheet .cell .nm { font: 600 16px var(--fa-serif); }
+[data-theme="clear"] .page-tree3d:has(.tree3d-sheet) .field-tree-switch { display: none; }
+[data-theme="clear"] .page-tree3d .tree3d-sheet .path,
+[data-theme="clear"] .page-tree3d .tree3d-sheet .la,
+[data-theme="clear"] .page-tree3d .tree3d-sheet .cell .sci {
+  font-size: 12px;
+  color: var(--fa-muted);
+  overflow-wrap: anywhere;
+}
+[data-theme="clear"] .field-tree-switch {
+  display: flex;
+  position: absolute;
+  z-index: 15;
+  top: 12px;
+  right: 12px;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: var(--radius-btn);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--fa-green);
+  background: var(--fa-glass);
+  box-shadow: var(--fa-shadow);
+}
+[data-theme="clear"] .field-tree-index {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 12px 20px 32px;
+}
+[data-theme="clear"] .field-tree-index nav {
+  display: flex;
+  flex-wrap: wrap;
+  padding-right: 92px;
+  gap: 5px;
+}
+[data-theme="clear"] .field-tree-index nav button {
+  border-radius: var(--radius-btn);
+  background: var(--fa-soft);
+  color: var(--fa-green);
+  font-size: 12px;
+  padding: 0 12px;
+  min-height: 34px;
+  overflow-wrap: anywhere;
+}
+[data-theme="clear"] .field-tree-index h2 { margin: 25px 0 8px; font: 650 26px var(--fa-serif); overflow-wrap: anywhere; }
+[data-theme="clear"] .field-tree-index i { display: block; font: italic 14px/1.45 Georgia,serif; color: var(--fa-muted); }
+[data-theme="clear"] .field-tree-art {
+  position: relative;
+  margin: 36px auto 8px;
+  width: min(100%, 42dvh, 400px);
+  min-width: min(100%, 270px);
+  aspect-ratio: 9 / 10;
+}
+[data-theme="clear"] .field-tree-art img { display: block; width: 100%; }
+[data-theme="clear"] .field-tree-art button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: var(--fa-glass);
+  padding: 0 11px;
+  min-height: 35px;
+  box-shadow: var(--fa-shadow);
+  font: 600 13px var(--font-sans);
+  border-radius: var(--radius-btn);
+  white-space: nowrap;
+}
+[data-theme="clear"] .field-tree-art sup { font: 700 11px var(--fa-mono); margin-left: 4px; color: var(--cta); }
+[data-theme="clear"] .field-tree-art [data-kingdom="Animalia"] { left: 19%; top: 27%; }
+[data-theme="clear"] .field-tree-art [data-kingdom="Fungi"] { left: 50%; top: 12%; }
+[data-theme="clear"] .field-tree-art [data-kingdom="Plantae"] { left: 81%; top: 27%; }
+[data-theme="clear"] .field-tree-art [data-kingdom="Chromista"] { left: 28%; top: 56%; }
+[data-theme="clear"] .field-tree-art [data-kingdom="Protozoa"] { left: 72%; top: 56%; }
+[data-theme="clear"] .field-tree-art [data-kingdom="Bacteria"] { left: 79%; top: 82%; }
+[data-theme="clear"] .field-tree-art [data-kingdom="Archaea"] { left: 21%; top: 82%; }
+[data-theme="clear"] .field-tree-art [data-kingdom="Viruses"] { left: 50%; top: 94%; }
+[data-theme="clear"] .field-tree-index > p,
+[data-theme="clear"] .field-tree-branch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fa-green);
+  font-size: 13px;
+  min-height: 44px;
+}
+[data-theme="clear"] .field-tree-index > p { justify-content: space-between; margin-top: 16px; }
+[data-theme="clear"] .field-tree-faces { display: grid; grid-template-columns: repeat(auto-fill,minmax(72px,1fr)); gap: 10px; margin-bottom: 16px; }
+[data-theme="clear"] .field-tree-faces button {
+  padding: 5px 5px 8px;
+  box-shadow: var(--fa-shadow);
+  background: var(--fa-paper);
+  border-radius: var(--fa-card-radius);
+  font-size: 12px;
+}
+[data-theme="clear"] .field-tree-faces img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; margin-bottom: 6px; }
+[data-theme="clear"] .field-tree-branch {
+  background: transparent;
+  width: 100%;
+  border-top: 1px solid var(--fa-rule);
+  padding-block: 11px;
+  text-align: left;
+  font-size: 15px;
+}
+[data-theme="clear"] .field-tree-branch span { flex: 1; color: var(--fa-ink); overflow-wrap: anywhere; }
+[data-theme="clear"] .field-tree-branch small { color: var(--cta); }
+[data-theme="clear"] .field-tree-index button:active,
+[data-theme="clear"] .field-tree-switch:active { background: var(--fa-soft); }
+[data-theme="clear"] .field-tree-index nav button,
+[data-theme="clear"] .field-tree-faces button { min-width: 0; overflow-wrap: anywhere; }
+[data-theme="clear"] .field-tree-faces small { display: block; margin-top: 4px; color: var(--fa-muted); }

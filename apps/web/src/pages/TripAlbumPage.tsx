@@ -15,6 +15,9 @@ import { ApiError, api, type Observation, type Trip } from "../api";
 import { useBackClose } from "../androidBack";
 import { ListTag } from "../components/ListTagRow";
 import ConfirmDialog from "../components/ConfirmDialog";
+import TripDisplayDialog from "../components/TripDisplayDialog";
+import { FieldIcon } from "../components/FieldIcon";
+import { Engraving } from "../components/clear-print/Engraving";
 import { OpenBookCloseContext } from "../components/TripBookLayer";
 import {
   identifyErrorPrimary,
@@ -47,6 +50,7 @@ import { petBreedLabel } from "../petIdentity";
 import { useRealLocation } from "../realLocation";
 import { tripFilmFrameUrl } from "../themes";
 import { tripMetaLine } from "../tripMeta";
+import { readTripDisplay, rememberTripActivity, saveTripDisplay, useTripDisplay, validateTripCover } from "../tripDisplay";
 
 function statusBadge(obs: Observation) {
   if (obs.status === "analyzing") {
@@ -139,6 +143,21 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
   );
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const [wide, setWide] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLDialogElement>(null);
+  const preferredCover = useTripDisplay(userId).covers[id];
+  const coverOptions = useMemo(() => observations.filter(item =>
+    item.status !== "pending_settle" && item.status !== "analyzing"), [observations]);
+  const cover = coverOptions.find(item => item.displayUrl === preferredCover) ?? coverOptions[0];
+  useBackClose(() => setPickerOpen(false), pickerOpen, 50);
+  useLayoutEffect(() => {
+    if (!pickerOpen) return;
+    const dialog = pickerRef.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [pickerOpen]);
   const [loaded, setLoaded] = useState(() => Boolean(peekAlbum(id)));
   const [picking, setPicking] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -193,6 +212,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
     ]);
     setTrip(tripRes.trip);
     setObservations(obsRes.observations);
+    validateTripCover(userId, id, obsRes.observations);
     rememberAlbum(id, { trip: tripRes.trip, observations: obsRes.observations });
     setLoaded(true);
   }
@@ -324,8 +344,10 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
     });
     return () => {
       cancelled = true;
+      photo.style.visibility = "";
+      setLiftSourceId(null);
     };
-  }, [onAlbum, loaded, observations, id]);
+  }, [onAlbum, loaded, id]);
 
   function openPhoto(obs: Observation, windowEl: HTMLElement | null) {
     saveAlbumScroll(id);
@@ -451,6 +473,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
           }
         }
       }
+      if (ok > 0) rememberTripActivity(userId, id);
       clearPicked();
       await refresh();
       const rejected = fail + dup;
@@ -519,6 +542,11 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
   return (
     <div className="stack page-album" ref={pageRef}>
       <header className="page-head album-head">
+        {cover && (
+          <div className={`field-only album-panorama${liftable(cover) ? "" : " obscured"}`}>
+            <img src={cover.displayUrl} alt="" />
+          </div>
+        )}
         <div className="album-head-row">
           <Link
             className="text-link"
@@ -531,6 +559,14 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
           >
             ← {t("album.back")}
           </Link>
+          <button
+            type="button"
+            className="text-link trip-display-open"
+            disabled={!loaded || trip?.id !== id}
+            onClick={() => setDisplayOpen(true)}
+          >
+            {t("album.cover")}
+          </button>
           <Link
             className="btn secondary"
             to={`/trips/${id}/manage`}
@@ -569,7 +605,17 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
       />
 
       {!pickingOpen ? (
-        <div>
+        <div className="album-controls">
+          <div className="field-only field-toolbar">
+            <h2>{t("trips.manageBack")}</h2>
+            <button className="field-layout" type="button" disabled={!observations.length}
+              aria-label={t(wide ? "album.compactGrid" : "album.expandGrid")} onClick={() => setWide(value => !value)}>
+              <FieldIcon name={wide ? "grid" : "wide"} size={18} />
+            </button>
+            <button className="btn" type="button" disabled={picking} aria-haspopup="dialog" onClick={() => setPickerOpen(true)}>
+              <FieldIcon name="add" size={16}/>{t("album.choosePhotos")}
+            </button>
+          </div>
           <div className="album-toolbar">
             <button
               className="btn"
@@ -629,6 +675,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
             <textarea
               className="textarea"
               value={description}
+              placeholder={t("album.clue")}
               onChange={(e) => setDescription(e.target.value)}
               disabled={uploading}
             />
@@ -648,7 +695,36 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
         </div>
       ) : null}
 
-      <div className="album film-grid">
+      {pickerOpen && (
+        <dialog ref={pickerRef} className="album-picker modal-panel" aria-label={t("album.choosePhotos")}
+          onCancel={() => setPickerOpen(false)} onClick={event => {
+            if (event.target === event.currentTarget) setPickerOpen(false);
+          }}>
+          <div className="stack">
+            <header className="album-head-row">
+              <h2 className="section-title">{t("album.choosePhotos")}</h2>
+              <button type="button" className="text-link" aria-label={t("common.close")} onClick={() => setPickerOpen(false)}>
+                <FieldIcon name="close"/>
+              </button>
+            </header>
+            <div className="album-pick-actions">
+              {(["gallery", "camera"] as const).map(mode => (
+                <button key={mode} type="button" onClick={() => {
+                  pickerRef.current?.close();
+                  setPickerOpen(false);
+                  void onPick(mode);
+                }}>
+                  <FieldIcon name={mode === "gallery" ? "grid" : "camera"} size={25}/>
+                  {t(mode === "gallery" ? "album.pickGallery" : "album.takePhoto")}
+                </button>
+              ))}
+            </div>
+            <p className="muted album-camera-hint">{t("album.cameraQualityHint")}</p>
+          </div>
+        </dialog>
+      )}
+      {!loaded && <p className="field-only album-loading" role="status">{t("app.loading")}</p>}
+      <div className={`album film-grid${wide ? " is-wide" : ""}`}>
         {observations.map((obs, index) => (
           <article
             className={`film-tile${obs.status === "pending_settle" ? " is-pending" : ""}${
@@ -656,6 +732,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
             }${liftSourceId === obs.id ? " is-lift-source" : ""}`}
             key={obs.id}
             data-obs-id={obs.id}
+            data-status={obs.status}
           >
             <button
               type="button"
@@ -691,6 +768,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
                         t("map.observationFallback")
                   }
                 />
+                {obs.status === "pending_settle" && <span className="field-only film-latent"><Engraving /></span>}
               </span>
               <img className="film-tile-frame" src={tripFilmFrameUrl()} alt="" />
               <span className="film-tile-seal">{t("settle.open")}</span>
@@ -714,7 +792,6 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
                     <strong className="film-tile-name">
                       {obs.commonName || obs.scientificName || t("detail.unnamed")}
                     </strong>
-                    {/* 相册页没有稀有度章，软档只写「未收录」，不带 NC 前缀 */}
                     <span className="muted film-tile-rank">
                       {t("detail.softSealAlbum")}
                     </span>
@@ -724,6 +801,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
                     <strong className="film-tile-name">
                       {obs.commonName || obs.scientificName || t("detail.unnamed")}
                     </strong>
+                    {obs.rarity && <span className={`field-only field-grade rarity-${obs.rarity}`}>{obs.rarity}</span>}
                     {obs.domesticated ? <ListTag tag="domesticated" className="intro-tag-sm" /> : null}
                     {obs.alertIntroduced ? (
                       <span className="intro-tag intro-tag-sm">
@@ -740,7 +818,11 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
                   </>
                 ) : null}
                 {obs.status === "pending_settle" ? (
-                  <span className="muted film-tile-hint">{t("album.pendingHint")}</span>
+                  <>
+                    <strong className="field-only film-tile-name">{t("album.develop")}</strong>
+                    <span className="field-only field-pending-arrow"><FieldIcon name="next" size={17} /></span>
+                    <span className="muted film-tile-hint">{t("album.pendingHint")}</span>
+                  </>
                 ) : null}
                 {obs.status === "analyzing" ? (
                   <span className="muted film-tile-hint">{t("status.analyzing")}</span>
@@ -761,16 +843,27 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
               <button
                 className="film-tile-delete"
                 type="button"
+                aria-label={deletingId === obs.id ? t("common.deleting") : t("album.delete")}
                 disabled={deletingId === obs.id}
                 onClick={(ev) => askDeleteOne(obs.id, ev)}
               >
-                {deletingId === obs.id ? t("common.deleting") : t("album.delete")}
+                <span className="field-only"><FieldIcon name="trash" size={15} /></span>
+                <span>{deletingId === obs.id ? t("common.deleting") : t("album.delete")}</span>
               </button>
             ) : null}
           </article>
         ))}
       </div>
 
+      {displayOpen && (
+        <TripDisplayDialog
+          key={id}
+          initial={readTripDisplay(userId, id)}
+          photos={coverOptions.map(obs => obs.displayUrl)}
+          onSave={(pinned, cover) => saveTripDisplay(userId, id, pinned, cover)}
+          onDismiss={() => setDisplayOpen(false)}
+        />
+      )}
       <ConfirmDialog
         open={pendingDeleteId != null}
         title={t("common.confirmTitle")}

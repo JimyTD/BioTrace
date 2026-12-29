@@ -22,6 +22,10 @@ import { useBackClose } from "../androidBack";
 import { peekCollection, rememberCollection } from "../pageCache";
 import { countTreeKingdoms } from "../treeBuild";
 import SpeciesTree3D from "../components/SpeciesTree3D";
+import { CollectionTreeIndex } from "../components/CollectionTreeIndex";
+import { FieldIcon } from "../components/FieldIcon";
+import { getActiveTheme } from "../themes";
+import { prefersReducedMotion } from "../motion";
 import { toTreeCollectible, type TreeCollectible } from "../tree/treeModel";
 
 function sameTreeIds(a: TreeCollectible[], b: TreeCollectible[]) {
@@ -51,6 +55,9 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
   );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => !cached?.entries);
+  const [indexed, setIndexed] = useState(() =>
+    getActiveTheme() === "clear" && (prefersReducedMotion() || !window.WebGL2RenderingContext),
+  );
 
   useEffect(() => {
     let active = true;
@@ -81,25 +88,30 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
     else navigate("/collection");
   });
 
+  function onFocusChange(id: string | null) {
+    const next = id ? `/collection/tree/${encodeURIComponent(id)}` : "/collection/tree";
+    if (next !== location.pathname) navigate(next, { replace: true });
+  }
+
+  function onOpenEntry(entry: TreeCollectible) {
+    const path = entry.track === "pet" ? `/collection/pets/${entry.id}` : `/collection/species/${entry.id}`;
+    navigate(path, { state: { from: location.pathname } });
+  }
+
+  const view = { entries, focusId, onFocusChange, onOpenEntry };
   return (
     <div className="page-tree3d">
       {loading && entries.length === 0 ? (
         <div className="tree3d-boot">{t("tree3d.growing")}</div>
       ) : (
-        <SpeciesTree3D
-          entries={entries}
-          focusId={focusId}
-          onFocusChange={(id) => {
-            const next = id ? `/collection/tree/${encodeURIComponent(id)}` : "/collection/tree";
-            if (next !== location.pathname) navigate(next, { replace: true });
-          }}
-          onOpenEntry={(e) => {
-            const path =
-              e.track === "pet" ? `/collection/pets/${e.id}` : `/collection/species/${e.id}`;
-            navigate(path, { state: { from: location.pathname } });
-          }}
-          onLeave={() => navigate("/collection")}
-        />
+        <>
+          {indexed ? <CollectionTreeIndex {...view} /> : <SpeciesTree3D {...view} onLeave={() => navigate("/collection")} />}
+          <button type="button" className="field-only field-tree-switch" aria-pressed={indexed}
+            onClick={() => setIndexed(!indexed)}>
+            {!indexed && <FieldIcon name="grid" size={15} />}
+            {indexed ? t("tree3d.backToTree") : t("tree3d.index")}
+          </button>
+        </>
       )}
       {error ? <div className="tree3d-err">{error}</div> : null}
     </div>

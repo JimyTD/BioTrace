@@ -1,0 +1,135 @@
+.fa-scene:has(> .ft-tree) { height: 100%; }
+.ft-tree {
+  position: relative;
+  height: 100%;
+  isolation: isolate;
+  color: var(--fa-ink);
+}
+.ft-tree .tree3d-crumb { top: 12px; max-width: calc(100% - 120px); }
+.ft-tree .tree3d-crumb button { min-height: 34px; font-size: 12px; }
+.ft-tree .tree3d-card { bottom: 24px; gap: 8px; }
+.ft-tree .tree3d-card-h b { overflow-wrap: anywhere; }
+.ft-tree .tree3d-card-h i, .ft-tree .tree3d-card-m, .ft-tree .tree3d-stat {
+  color: var(--fa-muted);
+  font-size: 11px;
+}
+.ft-tree .tree3d-card-x { width: 32px; height: 32px; align-self: center; font-size: 18px; }
+.ft-tree .tree3d-card-go { min-height: 44px; border-radius: 9px; padding-inline: 10px; }
+.ft-tree .tree3d-sheet { background: var(--fa-bg); padding: 12px 20px 25px; }
+.ft-tree .tree3d-sheet header > * { margin: 0; }
+.ft-tree .tree3d-sheet .back { min-height: 44px; color: var(--fa-green); font-size: 14px; }
+.ft-tree .tree3d-sheet h2 { font-family: var(--fa-serif); }
+.ft-tree .tree3d-sheet .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.ft-tree .tree3d-sheet .cell {
+  padding: 8px 8px 12px;
+  border-radius: 4px;
+  background: var(--fa-paper);
+  box-shadow: var(--fa-shadow);
+  align-content: start;
+  min-width: 0;
+}
+.ft-tree .tree3d-sheet .cell .art { border-radius: 2px; box-shadow: none; margin-bottom: 5px; }
+.ft-tree .tree3d-sheet .cell .nm { font: 600 16px var(--fa-serif); }
+.ft-tree:has(.tree3d-sheet) .ft-tree-switch { display: none; }
+.ft-tree .tree3d-sheet .path, .ft-tree .tree3d-sheet .la, .ft-tree .tree3d-sheet .cell .sci {
+  font-size: 12px;
+  color: var(--fa-muted);
+  overflow-wrap: anywhere;
+}
+.ft-tree-switch {
+  display: flex;
+  position: absolute;
+  z-index: 15;
+  top: 12px;
+  right: 12px;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 22px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--fa-green);
+  background: var(--fa-glass);
+  box-shadow: var(--fa-shadow);
+}
+.ft-branches {
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  padding: 12px 20px 32px;
+}
+.ft-branches nav {
+  display: flex;
+  flex-wrap: wrap;
+  padding-right: 92px;
+  gap: 5px;
+}
+.ft-branches nav button {
+  border-radius: 20px;
+  background: var(--fa-soft);
+  color: var(--fa-green);
+  font-size: 12px;
+  padding: 0 12px;
+  min-height: 34px;
+  overflow-wrap: anywhere;
+}
+.ft-branches h2 { margin: 25px 0 8px; font: 650 26px var(--fa-serif); overflow-wrap: anywhere; }
+.ft-branches i { display: block; font: italic 14px/1.45 Georgia,serif; color: var(--fa-muted); }
+.ft-branches-art {
+  position: relative;
+  margin: 36px auto 8px;
+  width: min(100%, 42dvh, 400px);
+  min-width: min(100%, 270px);
+  aspect-ratio: 9 / 10;
+}
+.ft-branches-art img { display: block; width: 100%; }
+.ft-branches-art button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  background: var(--fa-glass);
+  padding: 0 11px;
+  min-height: 35px;
+  box-shadow: var(--fa-shadow);
+  font: 600 13px var(--font-sans);
+  border-radius: 20px;
+  white-space: nowrap;
+}
+.ft-branches-art sup { font: 700 11px var(--fa-mono); margin-left: 4px; color: var(--cta); }
+.ft-branches-art [data-kingdom="Animalia"] { left: 19%; top: 27%; }
+.ft-branches-art [data-kingdom="Fungi"] { left: 50%; top: 12%; }
+.ft-branches-art [data-kingdom="Plantae"] { left: 81%; top: 27%; }
+.ft-branches-art [data-kingdom="Chromista"] { left: 28%; top: 56%; }
+.ft-branches-art [data-kingdom="Protozoa"] { left: 72%; top: 56%; }
+.ft-branches-art [data-kingdom="Bacteria"] { left: 79%; top: 82%; }
+.ft-branches-art [data-kingdom="Archaea"] { left: 21%; top: 82%; }
+.ft-branches-art [data-kingdom="Viruses"] { left: 50%; top: 94%; }
+.ft-branches-count, .ft-branches-count button, .ft-branch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fa-green);
+  font-size: 13px;
+  min-height: 44px;
+}
+.ft-branches-count { justify-content: space-between; margin-top: 16px; }
+.ft-branches-faces { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-bottom: 16px; }
+.ft-branches-faces button {
+  padding: 5px 5px 8px;
+  box-shadow: var(--fa-shadow);
+  background: var(--fa-paper);
+  border-radius: 3px;
+  font-size: 12px;
+}
+.ft-branches-faces img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; margin-bottom: 6px; }
+.ft-branch {
+  width: 100%;
+  border-top: 1px solid var(--fa-rule);
+  padding-block: 11px;
+  text-align: left;
+  font-size: 15px;
+}
+.ft-branch span { flex: 1; color: var(--fa-ink); overflow-wrap: anywhere; }
+.ft-branch small { color: var(--cta); }
+.ft-branches button:active, .ft-tree-switch:active { background: var(--fa-soft); }

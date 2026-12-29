@@ -26,3 +26,7 @@ export function tripFilmFrameUrl(theme?: ThemeId): string {
 export function tripFrontispieceUrl(theme?: ThemeId): string {
   return themeTripAsset("frontispiece.jpg", theme ?? getActiveTheme());
 }
+
+export function fieldPlateUrl(subject: "trail" | "dragonfly" | "squirrel", theme = getActiveTheme()) {
+  return theme === "clear" ? `/themes/_demo/demo-photo-${subject}.jpg` : "/trips/_sample-photo.jpg";
+}

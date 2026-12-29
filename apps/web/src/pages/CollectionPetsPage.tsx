@@ -3,6 +3,8 @@ import { Link, useMatch, useNavigate } from "react-router-dom";
 import { t } from "@biotrace/messages";
 import { api, type PetCollectionEntry } from "../api";
 import { useBackClose } from "../androidBack";
+import { MeRowIcon } from "../components/MeRowIcon";
+import { PetCaption } from "../components/PetCaption";
 import { speciesEntryName } from "../speciesSearch";
 import { restoreContentScroll, saveContentScroll } from "../scrollMemory";
 
@@ -65,6 +67,14 @@ export default function CollectionPetsPage() {
 
       {!loading && entries.length > 0 ? (
         <div className="pet-plates">
+          <div className="field-only pet-summary">
+            <MeRowIcon name="pets" />
+            <strong>{t("listTag.domesticated")}</strong>
+            <span>{t("collection.speciesCount", { count: entries.length })}</span>
+            {entries.every(entry => entry.sightingCount != null) && (
+              <span>· {t("collection.petsSightingCount", { count: entries.reduce((sum, entry) => sum + (entry.sightingCount ?? 0), 0) })}</span>
+            )}
+          </div>
           {entries.map((entry) => {
             const name = entryName(entry);
             const faces = (
@@ -91,6 +101,7 @@ export default function CollectionPetsPage() {
                   )}
                 </span>
                 <strong className="pet-plate-name">{name}</strong>
+                <PetCaption entry={entry} />
                 <span className="pet-plate-count">
                   {t("collection.petsSightingCount", { count })}
                 </span>

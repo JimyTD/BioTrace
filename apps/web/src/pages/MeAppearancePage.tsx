@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { hasMessage, t, type MessageKey } from "@biotrace/messages";
 import { api, type User } from "../api";
 import { MeSubHead } from "../components/MeSubHead";
-import { applyTheme, getActiveTheme, THEME_IDS, type ThemeId } from "../themes";
+import { fieldPlateUrl } from "../themes/tripAssets";
+import { applyTheme, getActiveTheme, THEME_IDS, tripFilmFrameUrl, type ThemeId } from "../themes";
 
 function themeLabel(id: ThemeId) {
   const key = `theme.${id}` as MessageKey;
@@ -41,7 +42,7 @@ export default function MeAppearancePage({
     <div className="stack page-me">
       <MeSubHead title={t("me.appearance")} />
 
-      <div className="me-menu">
+      <div className="me-menu me-appearances">
         {THEME_IDS.map((id) => {
           const on = id === current;
           const hint = themeHint(id);
@@ -50,6 +51,12 @@ export default function MeAppearancePage({
               key={id}
               type="button"
               className="me-row theme-row"
+              data-sample={id}
+              aria-pressed={on}
+              style={{
+                "--sample-frame": `url("${tripFilmFrameUrl(id)}")`,
+                "--sample-photo": `url("${fieldPlateUrl("dragonfly", "clear")}")`,
+              } as CSSProperties}
               onClick={() => pick(id)}
             >
               <span className="theme-row-main">

@@ -4,6 +4,7 @@ import { t } from "@biotrace/messages";
 import { useBackClose } from "../androidBack";
 import { api, type User } from "../api";
 import { easeOutCubic, nextPaint, prefersReducedMotion, tween } from "../motion";
+import { fieldPlateUrl } from "../themes/tripAssets";
 
 type Mode = "login" | "register" | "reset";
 
@@ -141,12 +142,14 @@ export default function LoginPage({
   return (
     <div className={turning ? "login-screen is-turning" : "login-screen"}>
       <div className="login-page" ref={pageRef}>
-        <div className="login-page-front">
+        <div className="login-page-front login-account" data-mode={mode}>
           <div className="login-mast">
             <img className="brand-mark" src="/brand/icon-tile-framed.svg" alt="" width={76} height={76} />
             <h1 className="login-brand">{t("app.name")}</h1>
             <p className="lede">{lede}</p>
-            <div className="login-rule" />
+            <div className="login-rule">
+              <img className="field-only" src={fieldPlateUrl("trail")} alt="" />
+            </div>
           </div>
 
           <div className="login-colophon">

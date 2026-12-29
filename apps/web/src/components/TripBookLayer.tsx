@@ -23,6 +23,7 @@ type Phase = "opening" | "open" | "closing";
 type Props = {
   tripId: string;
   children: ReactNode;
+  cover?: ReactNode;
 };
 
 function localBox(src: OpenBookBox, dst: OpenBookBox): OpenBookBox {
@@ -86,7 +87,7 @@ function CoverClone({ coverUrl }: { coverUrl: string | null }) {
   );
 }
 
-export default function TripBookLayer({ tripId, children }: Props) {
+export default function TripBookLayer({ tripId, children, cover }: Props) {
   const navigate = useNavigate();
   const [origin] = useState<OpenBookHandoff | null>(() => peekOpenBookHandoff(tripId));
   const [phase, setPhase] = useState<Phase>(() => (origin ? "opening" : "open"));
@@ -207,7 +208,7 @@ export default function TripBookLayer({ tripId, children }: Props) {
         </div>
         {origin ? (
           <div className="trip-book-cover" ref={coverRef}>
-            <CoverClone coverUrl={origin.coverUrl} />
+            {cover ?? <CoverClone coverUrl={origin.coverUrl} />}
           </div>
         ) : null}
       </div>

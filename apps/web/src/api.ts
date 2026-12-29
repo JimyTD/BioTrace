@@ -132,6 +132,7 @@ export type CollectionSighting = {
 
 export type CollectionEntry = {
   id: string;
+  sightingCount?: number;
   taxonKey: string;
   commonName: string | null;
   scientificName: string | null;

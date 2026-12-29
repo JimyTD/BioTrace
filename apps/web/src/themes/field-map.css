@@ -1,0 +1,289 @@
+[data-theme="clear"] :is(.page-map, .pin-page) {
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--fa-bg);
+  color: var(--fa-ink);
+}
+
+[data-theme="clear"] :is(.page-map, .pin-page) .maplibregl-ctrl-group {
+  background: var(--fa-glass);
+  border-radius: var(--radius-md);
+  box-shadow: var(--fa-shadow);
+}
+
+[data-theme="clear"] :is(.page-map, .pin-page) .maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+}
+
+[data-theme="clear"] .field-map-count {
+  display: flex;
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: max(12px, env(safe-area-inset-left));
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  background: var(--fa-glass);
+  color: var(--fa-green);
+  font-size: .83rem;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  box-shadow: var(--fa-shadow);
+  pointer-events: none;
+}
+
+[data-theme="clear"] .field-map-marker {
+  width: 44px;
+  height: 52px;
+  background: none;
+  border: 0;
+  padding: 0 0 8px;
+  color: var(--fa-paper);
+  cursor: pointer;
+}
+
+[data-theme="clear"] .field-map-marker > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: var(--fa-green);
+  border: 3px solid currentColor;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--fa-lift);
+  overflow: hidden;
+  font-size: 19px;
+}
+
+[data-theme="clear"] .field-map-marker::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 8px);
+  bottom: 0;
+  border: 8px solid transparent;
+  border-top: 9px solid currentColor;
+  border-bottom: 0;
+}
+
+[data-theme="clear"] .field-map-marker img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+[data-theme="clear"] .field-map-marker b {
+  position: absolute;
+  top: -8px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  min-width: 21px;
+  height: 21px;
+  padding-inline: 4px;
+  background: var(--fa-green);
+  border: 1px solid var(--fa-paper);
+  border-radius: var(--radius-btn);
+  color: var(--fa-paper);
+  font: 650 12px/1 var(--font-sans);
+}
+
+[data-theme="clear"] .field-map-marker.is-selected {
+  z-index: 1;
+  color: var(--cta);
+}
+
+[data-theme="clear"] .field-map-marker.is-selected > span {
+  transform: scale(1.14);
+  transform-origin: 50% 100%;
+  border-color: var(--cta);
+  color: var(--fa-paper);
+}
+
+[data-theme="clear"] .field-map-marker.is-selected b {
+  top: -14px;
+  background: var(--cta);
+}
+
+[data-theme="clear"] .page-map .map-empty {
+  background: var(--fa-glass);
+  color: var(--fa-muted);
+  padding: 16px;
+  max-width: calc(100% - 124px);
+  border: none;
+  border-radius: var(--radius-md);
+  box-shadow: var(--fa-shadow);
+  pointer-events: none;
+}
+
+[data-theme="clear"] .page-map .map-empty.error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+[data-theme="clear"] .page-map .map-sheet {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "photo close" "trip next";
+  gap: 0 12px;
+  margin: 10px auto;
+  padding: 14px 16px 3px;
+  width: min(430px, 100% - 24px);
+  border: none;
+  border-radius: var(--radius-lg);
+  background: var(--fa-glass);
+  box-shadow: var(--fa-shadow);
+}
+
+[data-theme="clear"] .map-sheet .map-sheet-main {
+  grid-area: photo;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 14px;
+  padding-bottom: 10px;
+}
+
+[data-theme="clear"] .map-sheet .map-sheet-thumb {
+  width: 72px;
+  height: 72px;
+}
+
+[data-theme="clear"] .map-sheet .field-map-sealed {
+  display: grid;
+  place-items: center;
+  background: var(--fa-green);
+  color: var(--fa-paper);
+  font-size: 24px;
+}
+
+[data-theme="clear"] .map-sheet-copy strong {
+  font: 600 1.15rem/1.45 var(--fa-serif);
+}
+
+[data-theme="clear"] .map-sheet-copy strong::after {
+  content: " ›";
+  color: var(--fa-green);
+}
+
+[data-theme="clear"] .map-sheet-copy :is(.muted, time) {
+  font-size: .8rem;
+  color: var(--fa-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-theme="clear"] .map-sheet-copy time {
+  font-family: var(--fa-mono);
+  font-size: .75rem;
+}
+
+[data-theme="clear"] .map-sheet .btn,
+[data-theme="clear"] .field-map-next,
+[data-theme="clear"] .field-map-close {
+  grid-area: trip;
+  min-height: 44px;
+  justify-content: start;
+  color: var(--fa-green);
+  font-size: .86rem;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+[data-theme="clear"] .map-sheet .btn::after {
+  content: "›";
+  margin-left: 6px;
+}
+
+[data-theme="clear"] .field-map-close {
+  grid-area: close;
+  width: 44px;
+  align-self: start;
+  justify-self: end;
+  margin: -10px -11px 0 0;
+  color: var(--fa-muted);
+  font-size: 1.5rem;
+}
+
+[data-theme="clear"] .field-map-next { grid-area: next; }
+
+[data-theme="clear"] .map-sheet::before {
+  content: "";
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+  border-top: 1px solid var(--fa-rule);
+}
+
+[data-theme="clear"] .pin-page .pin-back { display: none; }
+
+[data-theme="clear"] .map-pin-crosshair::before {
+  width: 34px;
+  height: 34px;
+  border-radius: 50% 50% 0;
+  background: var(--cta);
+  opacity: 1;
+  box-shadow: var(--fa-shadow);
+  transform: translateY(-39px) rotate(45deg);
+}
+
+[data-theme="clear"] .map-pin-crosshair::after {
+  width: 14px;
+  height: 14px;
+  background: var(--fa-paper);
+  border-radius: 50%;
+  opacity: 1;
+  transform: translateY(-39px);
+}
+
+[data-theme="clear"] .map-pin-crosshair-dot {
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--fa-paper);
+  background: var(--cta);
+  box-shadow: 0 0 0 8px var(--map-dot-ring);
+}
+
+[data-theme="clear"] .pin-page .pin-dock {
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 12px;
+  width: min(100%, 500px);
+  margin: 0 auto;
+  padding: 16px 16px 12px;
+  border: 0;
+  background: var(--fa-bg);
+  text-align: center;
+}
+
+[data-theme="clear"] .pin-dock p {
+  grid-column: 1 / -1;
+  margin: 0;
+  max-width: none;
+  font-size: .83rem;
+  overflow-wrap: anywhere;
+}
+
+[data-theme="clear"] .pin-dock .pin-lede { color: var(--fa-muted); }
+
+[data-theme="clear"] .pin-dock .pin-center-label {
+  order: -1;
+  font: 600 1rem/1.5 var(--fa-mono);
+  color: var(--fa-ink);
+}
+
+[data-theme="clear"] .pin-dock :is(.btn, .field-pin-cancel) {
+  display: grid;
+  place-items: center;
+  margin-top: 7px;
+  min-height: 44px;
+  border-radius: var(--radius-btn);
+}
+
+[data-theme="clear"] .field-pin-cancel {
+  color: var(--fa-green);
+  background: var(--fa-soft);
+}
