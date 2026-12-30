@@ -55,6 +55,7 @@ server {
         add_header Cache-Control "no-store";
     }
 
+    include /etc/nginx/snippets/biotrace-collection.conf;
     location / {
         try_files $uri $uri/ /index.html;
     }

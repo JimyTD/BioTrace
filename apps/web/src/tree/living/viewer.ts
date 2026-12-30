@@ -75,12 +75,13 @@ export function createViewer(
   }
   function draw() {
     const light = lightFor(scene, pan, tilt);
-    gl.tick(seconds);
+    if (!quiet) marks.layout(scene, pan, tilt, pinned);
+    const signal = quiet ? undefined : marks.signal(seconds, pinned, reduce);
+    gl.tick(seconds, signal?.owner, signal?.age, signal?.pinned);
     gl.orient(light.wind);
     gl.begin(1, light.sun, light.inner, scene.warmth);
     scene.draw([0, 422, 0, 1], pan, tilt);
     gl.finish(light.sun, light.inner, scene.warmth);
-    if (!quiet) marks.layout(scene, pan, tilt, pinned);
   }
   function schedule() {
     if (!raf && !destroyed && !failed && !document.hidden) raf = requestAnimationFrame(update);
@@ -176,8 +177,9 @@ export function createViewer(
   }
   function watch(value: boolean) {
     quiet = value;
+    if (value) pinned = null;
     events.quiet(quiet);
-    if (!value && scene) marks.layout(scene, pan, tilt, pinned);
+    if (scene && !flight && !arrival) draw();
   }
   function stopTour() {
     tour = null;
@@ -427,29 +429,39 @@ export function createViewer(
     if (!next.targets.some((s) => s.node === scene.node)) finish();
     else travel(next, scene, true, finish);
   }
-  function locate(n: TreeNode) {
+  function locate(n: TreeNode, fromLight = false) {
     const site = scene.targets.find((s) => s.node === n);
     if (!site) {
       seek(n.id);
       return;
     }
-    if (!scene.circuit) {
+    if (!scene.circuit && !fromLight) {
       enter(site);
       return;
     }
     const from = pan,
-      alt = tilt,
-      d = -scene.displacement!(site, from);
+      alt = tilt;
+    let d: number;
+    if (scene.node === root) {
+      // Take the shortest arc to bring the kingdom's anchor to the front.
+      const turn = Math.atan2(-site.p[0], site.p[2]) - from;
+      d = Math.atan2(Math.sin(turn), Math.cos(turn));
+    } else {
+      const target = from - scene.displacement!(site, from);
+      d = (scene.circuit ? target : Math.max(-0.47, Math.min(0.47, target))) - from;
+    }
+    pinned = site;
     tween(
-      Math.min(1600, 330 + Math.abs(d) * 97),
+      Math.min(1600, 330 + Math.abs(d) * (scene.node === root ? 275 : 97)),
       (t) => {
         pan = from + d * smooth(t);
-        tilt = alt * (1 - smooth(t)) - 0.105 * Math.sin(t * Math.PI) * Math.min(1, Math.abs(d));
+        tilt =
+          alt * (1 - smooth(t)) -
+          (scene.node === root ? 0 : 0.105 * Math.sin(t * Math.PI) * Math.min(1, Math.abs(d)));
         draw();
       },
       () => {
-        pinned = site;
-        draw();
+        offset = 0;
       },
     );
   }
@@ -489,7 +501,14 @@ export function createViewer(
       return;
     }
     const box = host.getBoundingClientRect();
-    const site = marks.pick(scene, e.clientX - box.left, e.clientY - box.top);
+    const x = e.clientX - box.left,
+      y = e.clientY - box.top;
+    const glint = marks.pickLight(scene, x, y, seconds);
+    if (glint) {
+      guard(() => locate(glint.node, true));
+      return;
+    }
+    const site = marks.pick(scene, x, y);
     if (site) guard(() => enter(site));
     else watch(true);
   };

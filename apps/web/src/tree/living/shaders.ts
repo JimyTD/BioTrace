@@ -11,6 +11,7 @@ uniform vec4 wind;
 `;
 const VS = `#version 300 es
 ${uniforms}
+uniform vec3 signalLight; // owner, elapsed seconds, pinned
 layout(location=0) in vec3 pos;
 layout(location=1) in vec3 pigment;
 layout(location=2) in vec3 attr;
@@ -43,6 +44,7 @@ void main(){
   }
  }
  if(kind==3){
+  angle=0.;
   // The same anchored spray and phase drive both the gold rim and its
   // soft bloom. The water-like glints never float away from the leaf.
   float sway=sin(time*(.61+.15*wind.w)+p.z*.007+p.y*.015)*sin(time*.34+p.x*.013)*(.93+.46*wind.w);
@@ -52,6 +54,16 @@ void main(){
   float spark=smoothstep(.28,.96,glance)*(.58+.42*windowLight);
   alpha*=.43+.57*spark;
   d*=.87+spark*.24;
+  if(attr.y==signalLight.x){
+   float age=signalLight.y-attr.z;
+   float echo=smoothstep(0.,.64,age)*(1.-smoothstep(.64,1.85,age));
+   float glow=max(echo,signalLight.z*.65);
+   alpha=mix(alpha,world.w,glow);
+   spark=mix(spark,1.,glow);
+   d*=1.+.35*glow;
+  }else if(signalLight.z>.5){
+   alpha*=.4;
+  }
   textureId=spark;
  }
  if(kind==2){

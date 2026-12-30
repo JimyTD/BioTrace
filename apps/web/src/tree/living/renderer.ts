@@ -32,6 +32,7 @@ export function renderer(canvas: HTMLCanvasElement, poster = false) {
       kind: location("kind"),
       frame: location("frame"),
       sweep: location("sweep"),
+      signalLight: location("signalLight"),
       wind: location("wind"),
       fit: location("fit"),
     };
@@ -184,8 +185,10 @@ export function renderer(canvas: HTMLCanvasElement, poster = false) {
       gl.deleteProgram(art.program);
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
-    tick(t: number) {
+    tick(t: number, owner = -1, age = 0, pinned = false) {
       seconds = t;
+      gl.useProgram(art.program);
+      gl.uniform3f(art.signalLight, owner, age, pinned ? 1 : 0);
     },
     orient(state: number[]) {
       wind = state;

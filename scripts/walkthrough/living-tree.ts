@@ -103,8 +103,10 @@ const mockRenderer: Pick<Renderer, "bake"> = {
 // Empty, sparse and loaded overviews differ only in the footprint buffer.
 function inspect(node: TreeNode) {
   const frames: { tree: Float32Array[]; indices: Uint32Array; stars: number }[] = [];
+  const lights: number[][] = [];
   const scene = makeScene(node, {
     bake(parts, idx) {
+      for (let i = 0; i < parts[3].length; i += 12) lights.push(parts[3].slice(i, i + 12));
       frames.push({
         tree: parts.slice(0, 3).map((data) => new Float32Array(data)),
         indices: new Uint32Array(idx),
@@ -115,6 +117,17 @@ function inspect(node: TreeNode) {
   });
   const sites = scene.targets;
   if (scene.visible) for (const site of sites) scene.point!(site, 0);
+  // A hit must resolve to the same owner as the rendered glint, including
+  // satellites and the kingdoms sharing a single overview mesh.
+  for (const site of sites) {
+    const owned = lights.filter((light) => light[7] === site.order);
+    assert.equal(owned.length > 0, site.node.got > 0);
+    assert.deepEqual(
+      owned.map((light) => light.slice(0, 3)),
+      (site.glints ?? []).map((g) => g.p),
+    );
+    assert.ok(owned.every((light) => light[8] > 0 && light[8] < 1));
+  }
   const lit = sites
     .filter((s) => s.droplet)
     .map((s) => s.node.id)

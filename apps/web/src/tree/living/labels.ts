@@ -4,7 +4,16 @@ import { lineage } from "./lineage";
 import { labelOf } from "../treeModel";
 
 const ns = "http://www.w3.org/2000/svg";
-type Hit = { site: Site; el: HTMLButtonElement; g: SVGGElement; w: number; h: number; q: number; shown: boolean };
+type Hit = {
+  site: Site;
+  el: HTMLButtonElement;
+  g: SVGGElement;
+  w: number;
+  h: number;
+  q: number;
+  shown: boolean;
+  anchor: number[];
+};
 export function smooth(t: number) {
   t = Math.min(1, Math.max(0, t));
   return t * t * (3 - 2 * t);
@@ -35,6 +44,10 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
     }
   }
   function bind(scene: Scene) {
+    calling = undefined;
+    previous = -1;
+    lastCall = -Infinity;
+    nextCall = 0;
     names.replaceChildren();
     lines.replaceChildren();
     hits = scene.targets.map((site) => {
@@ -52,10 +65,11 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
       }
       const g = document.createElementNS(ns, "g");
       for (const type of ["path", "path", "circle", "circle"]) g.append(document.createElementNS(ns, type));
+      if (n.got) g.classList.add("has-glints");
       g.style.setProperty("--leaf", lineage(n).swatch);
       lines.append(g);
       names.append(el);
-      return { site, el, g, w: 80, h: 36, q: 0, shown: false };
+      return { site, el, g, w: 80, h: 36, q: 0, shown: false, anchor: [0, 0] };
     });
     measure();
   }
@@ -67,6 +81,8 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
     return [width / 2 + x * k, height / 2 + (p[1] - 422 + pitch * z) * k];
   }
   function place(l: Hit, x: number, y: number, a: number, b: number, pin?: Site | null) {
+    l.anchor[0] = a;
+    l.anchor[1] = b;
     l.el.style.transform = "translate(" + x + "px," + y + "px) translate(-50%,-50%)";
     l.el.classList.toggle("is-pinned", l.site === pin);
     l.g.classList.toggle("is-pinned", l.site === pin);
@@ -99,11 +115,13 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
           const nudge = 1 - smooth((Math.abs(box.x - x) - (w + box.w) / 2 - 6) / 16);
           if (Math.abs(box.y - y) < h + 2) y += (y > box.y ? 1 : -1) * (h + 2 - Math.abs(box.y - y)) * nudge;
         }
-        place(l, x, Math.min(height - 62, Math.max(104, y)), a, b);
+        place(l, x, Math.min(height - 62, Math.max(104, y)), a, b, pinned);
       }
       return;
     }
-    for (const { site, q } of scene.visible(pan).reverse()) {
+    const visible = scene.visible(pan).reverse();
+    if (pinned) visible.sort((a, b) => Number(b.site === pinned) - Number(a.site === pinned));
+    for (const { site, q } of visible) {
       const l = hits[site.order];
       l.q = q;
       if (Math.abs(q) > 3.38 || boxes.length === 6) continue;
@@ -128,6 +146,70 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
       }
     }
   }
+  // One visible branch at a time. The shader receives the same clock,
+  // with a small additional delay per leaf. No timers survive a scene change.
+  let calling: Hit | undefined,
+    lastCall = -Infinity,
+    nextCall = 0,
+    previous = -1;
+  function signal(time: number, pinned: Site | null, reduced: boolean) {
+    if (calling && (!calling.shown || pinned || time - lastCall > 2.8)) {
+      calling.g.style.removeProperty("--pulse");
+      calling = undefined;
+    }
+    if (pinned?.node.got) return { owner: pinned.order, age: 0, pinned: true };
+    if (reduced || pinned) return;
+    if (time >= nextCall) {
+      const choices = hits.filter((h) => h.shown && h.site.node.got);
+      if (choices.length) {
+        calling = choices.find((h) => h.site.order > previous) ?? choices[0];
+        previous = calling.site.order;
+        lastCall = time;
+      }
+      nextCall = time + (choices.length ? 4.6 : 1);
+    }
+    if (!calling) return;
+    const age = time - lastCall;
+    calling.g.style.setProperty("--pulse", (smooth(age / 0.64) * (1 - smooth((age - 0.64) / 1.21))).toFixed(2));
+    return { owner: calling.site.order, age, pinned: false };
+  }
+  function pickLight(scene: Scene, x: number, y: number, time: number) {
+    // The marker wins over the foliage behind it. Never infer the owner
+    // of a free glint from a nearby label or from the nearest branch.
+    let hit: Site | undefined,
+      best = 15;
+    for (const l of hits) {
+      if (!l.shown) continue;
+      const d = Math.hypot(x - l.anchor[0], y - l.anchor[1]);
+      if (d < best) {
+        best = d;
+        hit = l.site;
+      }
+    }
+    if (hit) return hit.node.got ? hit : undefined;
+    const breeze = scene.bearing?.(angle, pitch).wind[3] ?? 0;
+    const visible = scene.visible?.(angle) ?? scene.targets.map((site) => ({ site, q: 0 }));
+    for (const { site, q } of visible) {
+      if (!site.glints || Math.abs(q) > 4.1) continue;
+      for (const { p, flex } of site.glints) {
+        // Mirror the vertex shader's wind and the same perspective as the label.
+        const sway =
+          flex *
+          Math.sin(time * (0.61 + 0.15 * breeze) + p[2] * 0.007 + p[1] * 0.015) *
+          Math.sin(time * 0.34 + p[0] * 0.013) *
+          (0.93 + 0.46 * breeze);
+        const pos = [p[0] + sway * 2.2, p[1] + sway * 0.8, p[2]];
+        const point = scene.projectPoint?.(pos, q) ?? pos;
+        const [a, b] = project(point, !scene.projectPoint);
+        const d = Math.hypot(x - a, y - b);
+        if (d < best) {
+          best = d;
+          hit = site;
+        }
+      }
+    }
+    return hit;
+  }
   function pick(scene: Scene, x: number, y: number) {
     let hit: Site | undefined,
       dist = scene.point ? 25 : 42;
@@ -148,5 +230,5 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
     }
     return hit;
   }
-  return { measure, layout, pick, bind };
+  return { measure, layout, pick, pickLight, signal, bind };
 }

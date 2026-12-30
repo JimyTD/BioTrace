@@ -167,6 +167,41 @@
   r: 3px;
   fill: var(--lt-light);
 }
+.lt-stage .has-glints circle:first-of-type {
+  r: 6.5px;
+  stroke: var(--lt-rim);
+  stroke-width: 1px;
+  filter: drop-shadow(0 0 calc(3px + 5px * var(--pulse, 0)) var(--lt-flare));
+}
+.lt-stage .has-glints circle + circle {
+  r: calc(3px + 0.8px * var(--pulse, 0));
+  stroke: var(--lt-dew);
+  stroke-width: 1.5px;
+  fill: var(--lt-rim);
+  filter: drop-shadow(0 0 2px var(--lt-dew));
+}
+.lt-stage .has-glints.is-pinned {
+  --pulse: 1;
+}
+.lt-stage .has-glints.is-pinned circle:first-of-type {
+  r: 8px;
+}
+.lt-stage .has-glints.is-pinned path + path {
+  stroke: var(--lt-light);
+  stroke-width: 2px;
+}
+.living-tree .bt-tree-name.is-pinned {
+  color: var(--lt-light);
+  text-shadow: var(--lt-label-shade), 0 0 8px var(--lt-flare);
+}
+.lt-root .bt-tree-name.is-pinned {
+  background: var(--lt-pin);
+  color: var(--lt-rim);
+  text-shadow: none;
+}
+.lt-root .bt-tree-name.is-pinned sup {
+  color: var(--lt-light);
+}
 .lt-header,
 .lt-footer {
   position: absolute;

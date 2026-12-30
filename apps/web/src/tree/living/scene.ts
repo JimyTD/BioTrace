@@ -18,6 +18,7 @@ export type Site = {
   atLabel?: number;
   at?: Curve;
   droplet?: Vec | null;
+  glints?: Leaf[];
 };
 export type Scene = {
   node: TreeNode;
@@ -176,6 +177,9 @@ export function makeScene(node: TreeNode, render: Pick<Renderer, "bake">): Scene
     let focus: Vec | null = null;
     growing = null;
     for (const [taxon, candidates] of leafBeds) {
+      const owner = targets.find((site) => site.node === taxon);
+      if (!owner) continue;
+      const glints: Leaf[] = (owner.glints = []);
       const pick = random("dew/" + taxon.id);
       const limit = footprintCount(taxon.got, near);
       const selected: Vec[] = [];
@@ -207,22 +211,15 @@ export function makeScene(node: TreeNode, render: Pick<Renderer, "bake">): Scene
           phase = pick() * TAU,
           rate = 0.67 + pick() * 0.54;
         const size = (near ? 37 : 29) * (0.79 + pick() * 0.36);
-        parts[3].push(p[0], p[1], p[2] + 2, 1, 0.75, 0.24, size, 0, 0, rate, flex, phase);
-        if (j % 2 === 0)
-          parts[3].push(
-            p[0] + 6 + pick() * 4,
-            p[1] - 4 - pick() * 6,
-            p[2] + 1,
-            1,
-            0.75,
-            0.24,
-            size * 0.45,
-            0,
-            0,
-            rate,
-            flex,
-            phase + 0.48,
-          );
+        // Keep both points of each glint tied to the same branch for picking
+        // and for the delayed response to the light at its label.
+        const delay = 0.24 + 0.62 * (j / limit);
+        const emit = (point: Vec, d: number, offset: number) => {
+          glints.push({ p: point, flex });
+          parts[3].push(...point, 1, 0.75, 0.24, d, owner.order, delay, rate, flex, phase + offset);
+        };
+        emit(P(p[0], p[1], p[2] + 2), size, 0);
+        if (j % 2 === 0) emit(P(p[0] + 6 + pick() * 4, p[1] - 4 - pick() * 6, p[2] + 1), size * 0.45, 0.48);
       }
     }
     leafBeds.clear();
@@ -484,7 +481,7 @@ export function makeScene(node: TreeNode, render: Pick<Renderer, "bake">): Scene
       }
       site(byName[kingdoms[3 + i]], end, 0.11, 3 + i);
     }
-    illuminate();
+    growing = null;
     for (let i = 0; i < 1300; i++) {
       const a = r(0, TAU),
         len = r(12, 220);
@@ -505,6 +502,7 @@ export function makeScene(node: TreeNode, render: Pick<Renderer, "bake">): Scene
     ]) {
       site(byName[kingdoms[k]], P(x, y, z), 0.15, k);
     }
+    illuminate();
   }
 
   // Every direct taxon is a lateral bough on this junction. Its distal
@@ -947,6 +945,7 @@ export function makeScene(node: TreeNode, render: Pick<Renderer, "bake">): Scene
           if (Math.abs(displacement(site, heading)) > 7) {
             m.free();
             maps.delete(site);
+            site.glints = undefined;
           }
       }
     },
