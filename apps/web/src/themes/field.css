@@ -110,7 +110,7 @@
 [data-theme="clear"] .app-shell .modal-panel { color: var(--fa-ink); }
 [data-theme="clear"] .app-shell .modal-backdrop { backdrop-filter: blur(4px); }
 [data-theme="clear"] .app-shell .modal-backdrop .modal-panel {
-  max-height: 90dvh;
+  max-height: min(90dvh, 100%);
   overflow-y: auto;
   padding: 22px;
   border: none;
@@ -123,11 +123,12 @@
 @media (max-width: 540px) {
   [data-theme="clear"] .app-shell .modal-backdrop {
     align-items: end;
-    padding: 0;
+    padding: env(safe-area-inset-top, 0px) 0 0;
   }
   [data-theme="clear"] .app-shell .modal-backdrop .modal-panel {
     width: 100%;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-inline: max(22px, env(safe-area-inset-left)) max(22px, env(safe-area-inset-right));
     padding-bottom: max(24px, env(safe-area-inset-bottom));
   }
 }

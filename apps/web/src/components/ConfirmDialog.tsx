@@ -1,5 +1,5 @@
 import { t } from "@biotrace/messages";
-import { useBackClose } from "../androidBack";
+import { ModalPanel } from "./ModalPanel";
 
 export default function ConfirmDialog({
   open,
@@ -20,33 +20,27 @@ export default function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  useBackClose(onCancel, open, 50);
   if (!open) return null;
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
-      <div
-        className="modal-panel stack"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {title ? <h2 className="section-title">{title}</h2> : null}
-        <p className="lede" style={{ marginBottom: 0 }}>
-          {message}
-        </p>
-        <div className="row" style={{ justifyContent: "flex-end" }}>
-          <button className="btn secondary" type="button" disabled={busy} onClick={onCancel}>
-            {t("common.cancel")}
-          </button>
-          <button
-            className={danger ? "btn danger" : "btn"}
-            type="button"
-            disabled={busy}
-            onClick={onConfirm}
-          >
-            {confirmLabel || t("common.confirm")}
-          </button>
-        </div>
+    <ModalPanel label={title || message} busy={busy} onCancel={onCancel}>
+      {title ? <h2 className="section-title">{title}</h2> : null}
+      <p className="lede" style={{ marginBottom: 0 }}>
+        {message}
+      </p>
+      <div className="row" style={{ justifyContent: "flex-end" }}>
+        <button className="btn secondary" type="button" disabled={busy} onClick={onCancel}>
+          {t("common.cancel")}
+        </button>
+        <button
+          className={danger ? "btn danger" : "btn"}
+          type="button"
+          disabled={busy}
+          onClick={onConfirm}
+        >
+          {confirmLabel || t("common.confirm")}
+        </button>
       </div>
-    </div>
+    </ModalPanel>
   );
 }
