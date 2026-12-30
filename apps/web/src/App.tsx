@@ -166,7 +166,6 @@ function AppShell({
                 }
               />
             </Route>
-            <Route path="/collection/tree" element={<CollectionTreePage key={user.id} userId={user.id} />} />
             <Route path="/collection/tree/*" element={<CollectionTreePage key={user.id} userId={user.id} />} />
             <Route
               path="/me"

@@ -341,8 +341,7 @@
 }
 [data-theme="clear"] .page-pet-card .species-sighting:active { background: var(--fa-soft); }
 
-[data-theme="clear"] .field-tree-index button,
-[data-theme="clear"] .field-tree-switch {
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index button {
   border: 0;
   font-family: var(--font-sans);
   color: var(--fa-ink);
@@ -383,37 +382,20 @@
   color: var(--fa-muted);
   overflow-wrap: anywhere;
 }
-[data-theme="clear"] .field-tree-switch {
-  display: flex;
-  position: absolute;
-  z-index: 15;
-  top: 12px;
-  right: 12px;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 0 12px;
-  border-radius: var(--radius-btn);
-  font-weight: 600;
-  font-size: 12px;
-  color: var(--fa-green);
-  background: var(--fa-glass);
-  box-shadow: var(--fa-shadow);
-}
-[data-theme="clear"] .field-tree-index {
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index {
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding: 12px 20px 32px;
+  padding: 60px 20px 32px;
 }
-[data-theme="clear"] .field-tree-index nav {
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index nav {
   display: flex;
   flex-wrap: wrap;
-  padding-right: 92px;
+  padding-right: 0;
   gap: 5px;
 }
-[data-theme="clear"] .field-tree-index nav button {
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index nav button {
   border-radius: var(--radius-btn);
   background: var(--fa-soft);
   color: var(--fa-green);
@@ -422,17 +404,17 @@
   min-height: 34px;
   overflow-wrap: anywhere;
 }
-[data-theme="clear"] .field-tree-index h2 { margin: 25px 0 8px; font: 650 26px var(--fa-serif); overflow-wrap: anywhere; }
-[data-theme="clear"] .field-tree-index i { display: block; font: italic 14px/1.45 Georgia,serif; color: var(--fa-muted); }
-[data-theme="clear"] .field-tree-art {
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index h2 { margin: 25px 0 8px; font: 650 26px var(--fa-serif); overflow-wrap: anywhere; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index i { display: block; font: italic 14px/1.45 Georgia,serif; color: var(--fa-muted); }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art {
   position: relative;
-  margin: 36px auto 8px;
+  margin: 4px auto 8px;
   width: min(100%, 42dvh, 400px);
   min-width: min(100%, 270px);
   aspect-ratio: 9 / 10;
 }
-[data-theme="clear"] .field-tree-art img { display: block; width: 100%; }
-[data-theme="clear"] .field-tree-art button {
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art img { display: block; width: 100%; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art button {
   position: absolute;
   transform: translate(-50%, -50%);
   background: var(--fa-glass);
@@ -443,17 +425,17 @@
   border-radius: var(--radius-btn);
   white-space: nowrap;
 }
-[data-theme="clear"] .field-tree-art sup { font: 700 11px var(--fa-mono); margin-left: 4px; color: var(--cta); }
-[data-theme="clear"] .field-tree-art [data-kingdom="Animalia"] { left: 19%; top: 27%; }
-[data-theme="clear"] .field-tree-art [data-kingdom="Fungi"] { left: 50%; top: 12%; }
-[data-theme="clear"] .field-tree-art [data-kingdom="Plantae"] { left: 81%; top: 27%; }
-[data-theme="clear"] .field-tree-art [data-kingdom="Chromista"] { left: 28%; top: 56%; }
-[data-theme="clear"] .field-tree-art [data-kingdom="Protozoa"] { left: 72%; top: 56%; }
-[data-theme="clear"] .field-tree-art [data-kingdom="Bacteria"] { left: 79%; top: 82%; }
-[data-theme="clear"] .field-tree-art [data-kingdom="Archaea"] { left: 21%; top: 82%; }
-[data-theme="clear"] .field-tree-art [data-kingdom="Viruses"] { left: 50%; top: 94%; }
-[data-theme="clear"] .field-tree-index > p,
-[data-theme="clear"] .field-tree-branch {
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art sup { font: 700 11px var(--fa-mono); margin-left: 4px; color: var(--cta); }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art [data-kingdom="Animalia"] { left: 78%; top: 29%; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art [data-kingdom="Fungi"] { left: 22%; top: 29%; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art [data-kingdom="Plantae"] { left: 50%; top: 18%; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art [data-kingdom="Chromista"] { left: 28%; top: 56%; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art [data-kingdom="Protozoa"] { left: 72%; top: 58%; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art [data-kingdom="Bacteria"] { left: 79%; top: 82%; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art [data-kingdom="Archaea"] { left: 21%; top: 82%; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-art [data-kingdom="Viruses"] { left: 50%; top: 94%; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index > p,
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-branch {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -461,17 +443,17 @@
   font-size: 13px;
   min-height: 44px;
 }
-[data-theme="clear"] .field-tree-index > p { justify-content: space-between; margin-top: 16px; }
-[data-theme="clear"] .field-tree-faces { display: grid; grid-template-columns: repeat(auto-fill,minmax(72px,1fr)); gap: 10px; margin-bottom: 16px; }
-[data-theme="clear"] .field-tree-faces button {
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index > p { justify-content: space-between; margin-top: 16px; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-faces { display: grid; grid-template-columns: repeat(auto-fill,minmax(72px,1fr)); gap: 10px; margin-bottom: 16px; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-faces button {
   padding: 5px 5px 8px;
   box-shadow: var(--fa-shadow);
   background: var(--fa-paper);
   border-radius: var(--fa-card-radius);
   font-size: 12px;
 }
-[data-theme="clear"] .field-tree-faces img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; margin-bottom: 6px; }
-[data-theme="clear"] .field-tree-branch {
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-faces img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; margin-bottom: 6px; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-branch {
   background: transparent;
   width: 100%;
   border-top: 1px solid var(--fa-rule);
@@ -479,10 +461,10 @@
   text-align: left;
   font-size: 15px;
 }
-[data-theme="clear"] .field-tree-branch span { flex: 1; color: var(--fa-ink); overflow-wrap: anywhere; }
-[data-theme="clear"] .field-tree-branch small { color: var(--cta); }
-[data-theme="clear"] .field-tree-index button:active,
-[data-theme="clear"] .field-tree-switch:active { background: var(--fa-soft); }
-[data-theme="clear"] .field-tree-index nav button,
-[data-theme="clear"] .field-tree-faces button { min-width: 0; overflow-wrap: anywhere; }
-[data-theme="clear"] .field-tree-faces small { display: block; margin-top: 4px; color: var(--fa-muted); }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-branch span { flex: 1; color: var(--fa-ink); overflow-wrap: anywhere; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-branch small { color: var(--cta); }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index button:active,
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-switch:active { background: var(--fa-soft); }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-index nav button,
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-faces button { min-width: 0; overflow-wrap: anywhere; }
+:is([data-theme="clear"],[data-theme="daylight"]) .field-tree-faces small { display: block; margin-top: 4px; color: var(--fa-muted); }

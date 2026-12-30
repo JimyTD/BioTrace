@@ -113,7 +113,7 @@
   function reload() {
     const L = LEVELS[cur], t = Date.now();
     const at = L.at ? `&at=${encodeURIComponent(L.at)}` : "";
-    document.getElementById("f1").src = `/dev/tree?mock=140${at}&t=${t}`;
+    document.getElementById("f1").src = `/dev/tree?legacy=1&mock=140${at}&t=${t}`;
     const lv = L.lv === null ? "" : `?lv=${L.lv}&t=${t}`;
     document.getElementById("f2").src = `/proto/clear-tree/v2-roots.html${lv || "?t=" + t}`;
   }

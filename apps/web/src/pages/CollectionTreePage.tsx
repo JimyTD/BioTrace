@@ -10,29 +10,54 @@
  *   · 骨架里拉丁名会重复（单型分类单元，纲与目同名），链式路径无法消歧
  *   · 链会很长，而 3D 树本来就靠场景本身表达"我在哪"
  *
- * ── 为什么场景不会因导航而重建 ─────────────────────────────
- * 焦点变化只改 URL 参数，SpeciesTree3D 不卸载 → WebGL 上下文保住，
- * 展开动画是连续的 morph。于是深链、返回键、前进后退全都免费拿到。
+ * 静态索引、3D 场景和种卡共用焦点。只有收录字段变化才重建 WebGL 场景。
  */
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { t } from "@biotrace/messages";
 import { api, type CollectionEntry, type PetCollectionEntry } from "../api";
 import { useBackClose } from "../androidBack";
 import { peekCollection, rememberCollection } from "../pageCache";
 import { countTreeKingdoms } from "../treeBuild";
-import SpeciesTree3D from "../components/SpeciesTree3D";
 import { CollectionTreeIndex } from "../components/CollectionTreeIndex";
 import { FieldIcon } from "../components/FieldIcon";
-import { getActiveTheme } from "../themes";
 import { prefersReducedMotion } from "../motion";
-import { toTreeCollectible, type TreeCollectible } from "../tree/treeModel";
+import { buildSpeciesTree, RANKS, toTreeCollectible, type TreeCollectible } from "../tree/treeModel";
 
-function sameTreeIds(a: TreeCollectible[], b: TreeCollectible[]) {
+const LivingTree = lazy(() => import("../components/LivingTree"));
+
+// Both card routes unmount the tree. Remember only the selection, never a stale photo or taxonomy.
+let cardOrigin: {
+  userId: string;
+  focusId: string | null;
+  indexed: boolean;
+  entry: Pick<TreeCollectible, "track" | "id">;
+} | null = null;
+
+function sameTreeEntries(a: TreeCollectible[], b: TreeCollectible[]) {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    if (a[i]!.id !== b[i]!.id || a[i]!.track !== b[i]!.track) return false;
+    const left = a[i]!,
+      right = b[i]!;
+    if (
+      left.id !== right.id ||
+      left.track !== right.track ||
+      left.taxonKey !== right.taxonKey ||
+      left.commonName !== right.commonName ||
+      left.scientificName !== right.scientificName ||
+      left.coverDisplayUrl !== right.coverDisplayUrl
+    )
+      return false;
+    if (
+      left.taxonomy !== right.taxonomy &&
+      RANKS.some((rank) => {
+        const x = left.taxonomy?.[rank],
+          y = right.taxonomy?.[rank];
+        return x?.name_la !== y?.name_la || x?.name_zh !== y?.name_zh;
+      })
+    )
+      return false;
   }
   return true;
 }
@@ -45,7 +70,8 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
   const splat = useParams()["*"];
   const focusId = useMemo(() => {
     const raw = (splat ?? "").split("/").filter(Boolean)[0];
-    return raw ? decodeURIComponent(raw) : null;
+    // useParams 已经解码，保留学名中可能出现的字面百分号。
+    return raw || null;
   }, [splat]);
   const navigate = useNavigate();
   const location = useLocation();
@@ -55,20 +81,28 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
   );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(() => !cached?.entries);
-  const [indexed, setIndexed] = useState(() =>
-    getActiveTheme() === "clear" && (prefersReducedMotion() || !window.WebGL2RenderingContext),
+  const [unavailable, setUnavailable] = useState(() => !window.WebGL2RenderingContext);
+  const [origin] = useState(() =>
+    cardOrigin?.userId === userId && cardOrigin.focusId === focusId ? cardOrigin : null,
   );
+  useEffect(() => {
+    cardOrigin = null;
+  }, []);
+  const [indexed, setIndexed] = useState(() => unavailable || (origin?.indexed ?? prefersReducedMotion()));
+  const fallback = useCallback(() => {
+    setUnavailable(true);
+    setIndexed(true);
+  }, []);
+  const indexTree = useMemo(() => (indexed ? buildSpeciesTree(entries) : null), [entries, indexed]);
+  const leave = () => navigate("/collection");
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      api.listCollection(),
-      api.listPetCollection(),
-    ])
+    Promise.all([api.listCollection(), api.listPetCollection()])
       .then(([col, pets]) => {
         if (!active) return;
         const next = mergeTreeEntries(col.entries, pets.entries);
-        setEntries((prev) => (sameTreeIds(prev, next) ? prev : next));
+        setEntries((prev) => (sameTreeEntries(prev, next) ? prev : next));
         rememberCollection(userId, {
           entryCount: col.entries.length + pets.entries.length,
           petCount: pets.entries.length,
@@ -77,43 +111,76 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
           petEntries: pets.entries,
         });
       })
-      .catch((e) => { if (active) setError(e instanceof Error ? e.message : t("collection.loadFailed")); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : t("collection.loadFailed"));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [userId]);
 
-  // 安卓返回键：树里有层级时先退一级，到全树才离开页面
-  useBackClose(() => {
-    if (focusId) navigate("/collection/tree", { replace: true });
-    else navigate("/collection");
-  });
+  function up() {
+    if (!focusId) {
+      leave();
+      return;
+    }
+    const parent = indexTree?.byId.get(focusId)?.parent;
+    onFocusChange(parent && parent.lvl >= 0 ? parent.id : null);
+  }
+  useBackClose(up, indexed);
 
   function onFocusChange(id: string | null) {
     const next = id ? `/collection/tree/${encodeURIComponent(id)}` : "/collection/tree";
-    if (next !== location.pathname) navigate(next, { replace: true });
+    if (id !== focusId) navigate(next, { replace: true });
   }
 
   function onOpenEntry(entry: TreeCollectible) {
+    cardOrigin = { userId, focusId, indexed, entry: { track: entry.track, id: entry.id } };
     const path = entry.track === "pet" ? `/collection/pets/${entry.id}` : `/collection/species/${entry.id}`;
     navigate(path, { state: { from: location.pathname } });
   }
 
-  const view = { entries, focusId, onFocusChange, onOpenEntry };
+  const view = { focusId, onFocusChange, onOpenEntry };
+  const boot = <div className="tree3d-boot">{t("tree3d.growing")}</div>;
   return (
     <div className="page-tree3d">
-      {loading && entries.length === 0 ? (
-        <div className="tree3d-boot">{t("tree3d.growing")}</div>
-      ) : (
+      {loading && !entries.length ? (
+        boot
+      ) : indexTree ? (
         <>
-          {indexed ? <CollectionTreeIndex {...view} /> : <SpeciesTree3D {...view} onLeave={() => navigate("/collection")} />}
-          <button type="button" className="field-only field-tree-switch" aria-pressed={indexed}
-            onClick={() => setIndexed(!indexed)}>
-            {!indexed && <FieldIcon name="grid" size={15} />}
-            {indexed ? t("tree3d.backToTree") : t("tree3d.index")}
-          </button>
+          <CollectionTreeIndex tree={indexTree} {...view} />
+          <div className="tree-static-controls">
+            <button type="button" onClick={up}>
+              ← {t("common.back")}
+            </button>
+            {!unavailable && (
+              <button type="button" onClick={() => setIndexed(false)}>
+                <FieldIcon name="grid" size={15} />
+                {t("tree3d.switch3d")}
+              </button>
+            )}
+          </div>
         </>
+      ) : (
+        <Suspense fallback={boot}>
+          <LivingTree
+            {...view}
+            initialEntry={origin && !origin.indexed && origin.focusId === focusId ? origin.entry : undefined}
+            entries={entries}
+            onLeave={leave}
+            onIndex={() => setIndexed(true)}
+            onFallback={fallback}
+          />
+        </Suspense>
       )}
-      {error ? <div className="tree3d-err">{error}</div> : null}
+      {error ? (
+        <div className="tree-load-error" role="alert">
+          {error}
+        </div>
+      ) : null}
     </div>
   );
 }

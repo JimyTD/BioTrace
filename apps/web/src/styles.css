@@ -2182,6 +2182,18 @@ dialog.modal-backdrop .modal-panel {
   min-height: 100%;
   overflow: hidden;
 }
+.content:has(.page-tree3d) { scrollbar-gutter: auto; }
+.tree-static-controls {
+ position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;background:var(--fa-bg);padding:8px 16px;
+}
+.tree-static-controls button{
+ display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:pointer;
+ background:var(--fa-soft);border:0;border-radius:var(--radius-btn);color:var(--fa-green);padding-inline:12px;
+}
+.tree-load-error {
+ position:absolute;inset:auto 12px 60px;z-index:5;background:var(--fa-paper);color:var(--ink);
+ border-radius:var(--radius-btn);padding:14px;overflow-wrap:anywhere;
+}
 .tree3d-boot {
   position: absolute;
   inset: 0;

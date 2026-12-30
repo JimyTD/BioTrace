@@ -1,5 +1,5 @@
 /**
- * 3D 物种树的 React 宿主。
+ * 旧版 3D 树，保留给开发对照与历史原型。正式页见 LivingTree.tsx。
  *
  * 职责边界：
  *   TreeScene（imperative）  canvas + 标签层 + 每帧更新

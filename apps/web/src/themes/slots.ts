@@ -152,7 +152,7 @@ export type TripShelfProps = {
  *
  * 曾有过 `collectionTreeLayer`（宫格 TreeDeck / 攀树 ClearTreeClimb）。
  * 已随物种树改为 3D 场景一并移除 —— 3D 树不是"一层的排版"，
- * 它自己就是整个页面，用槽位包不住。见 src/components/SpeciesTree3D.tsx。
+ * 它自己就是整个页面，用槽位包不住。见 src/components/LivingTree.tsx。
  */
 export type ThemeSlots = {
   speciesCover: ComponentType<SpeciesCoverProps>;

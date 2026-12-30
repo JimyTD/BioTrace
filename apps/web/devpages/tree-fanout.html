@@ -165,8 +165,8 @@
     /* 情况 ③ 得靠 ?wide= 单独造：现有 mock 那 21 条路径循环再多也只是同属下
        多几个种，点亮的类群数恒定。见 DevTreePage.wideEntries。 */
     const w = L.wide ? `&wide=${L.wide}` : "";
-    document.getElementById("f1").src = `/dev/tree?mock=${mock}${w}${at}&t=${t}`;
-    document.getElementById("f2").src = `/dev/tree?mock=${mock}${w}${at}&fanout=off&t=${t}`;
+    document.getElementById("f1").src = `/dev/tree?legacy=1&mock=${mock}${w}${at}&t=${t}`;
+    document.getElementById("f2").src = `/dev/tree?legacy=1&mock=${mock}${w}${at}&fanout=off&t=${t}`;
     document.getElementById("f3").src = `/proto/clear-tree/v2-roots.html?lv=${L.lv}&t=${t}`;
   }
 

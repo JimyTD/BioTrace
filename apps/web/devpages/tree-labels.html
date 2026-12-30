@@ -132,8 +132,8 @@
     const w = L.wide ? `&wide=${L.wide}` : "";
     const u = unlit ? "&unlit=keep" : "";
     const q = `mock=${mock}${w}&at=${encodeURIComponent(L.at)}&cap=${cap}${u}`;
-    document.getElementById("f1").src = `/dev/tree?${q}&t=${t}`;
-    document.getElementById("f2").src = `/dev/tree?${q}&labels=old&t=${t}`;
+    document.getElementById("f1").src = `/dev/tree?legacy=1&${q}&t=${t}`;
+    document.getElementById("f2").src = `/dev/tree?legacy=1&${q}&labels=old&t=${t}`;
   }
 
   const stage = document.getElementById("stage");

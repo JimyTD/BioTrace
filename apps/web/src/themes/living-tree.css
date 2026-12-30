@@ -1,0 +1,38 @@
+/* Classification colours and the light in the canvas belong to the tree.
+   Both account themes use the same art, with their own paper and text tokens. */
+:is([data-theme="clear"], [data-theme="daylight"]) .living-tree {
+  --lt-paper: var(--fa-paper);
+  --lt-panel: color-mix(in srgb, var(--lt-paper) 96%, transparent);
+  --lt-ink: var(--fa-ink);
+  --lt-serif: var(--fa-serif);
+  --lt-muted: var(--fa-muted);
+  --lt-line: color-mix(in srgb, var(--lt-ink) 20%, transparent);
+  --lt-chip: color-mix(in srgb, var(--lt-paper) 89%, transparent);
+  --lt-round: var(--fa-card-radius);
+  --lt-selected: #183f43;
+  --lt-canvas-ink: #19373e;
+  --lt-rim: #fff6d9;
+  --lt-label: #fffaf0;
+  --lt-light: #ffe099;
+  --lt-label-shade: 0 1px 3px #132e2b, 0 0 6px #1c281b, 0 0 12px #18271c;
+  --lt-header: linear-gradient(#f3f7f9f7, #f3f7f9bb 54%, transparent);
+  --lt-horizon: linear-gradient(#edf4f5b0, transparent);
+  --lt-footer: linear-gradient(transparent, #0c2533aa);
+  --lt-overlay:
+    radial-gradient(ellipse at 65% 24%, #fff1c559, transparent 52%),
+    linear-gradient(#09212840, #18374526 51%, #0a212ed9);
+  --lt-lightshaft:
+    radial-gradient(ellipse at 51% 40%, #fffde6ed, transparent 52%),
+    linear-gradient(115deg, transparent 20%, #ffde9355 41%, #fffed5dd 49%, transparent 64%);
+  --lt-drop: 0 20px 52px #0b242e38, 0 3px 8px #0b242e21;
+  --lt-glass: #17333a85;
+  --lt-halo: 0 1px 4px #102e37;
+  --lt-icon-border: color-mix(in srgb, var(--lt-canvas-ink) 25%, transparent);
+  --lt-label-filter: drop-shadow(0 1px 2px #132d29);
+  --lt-error: var(--cta);
+}
+[data-theme="daylight"] .living-tree {
+  --lt-header: linear-gradient(#fff9eefa, #fff9eeb0 54%, transparent);
+  --lt-paper: var(--bg0);
+  --lt-round: var(--radius-sm);
+}

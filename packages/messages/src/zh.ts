@@ -245,6 +245,10 @@ const zhCore = {
   "collection.reelNext": "下一张",
   "collection.reelPosition": "{current} / {total}",
 
+  "tree3d.tour": "沿枝漫游",
+  "tree3d.watch": "隐藏界面",
+  "tree3d.static": "静态索引",
+  "tree3d.switch3d": "进入立体树",
   "tree3d.crumbRoot": "全树",
   "tree3d.rootLife": "生命",
   "tree3d.statGot": "已收录 {count} 项",

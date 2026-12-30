@@ -585,3 +585,7 @@
   background: #c74e18;
   color: #fff;
 }
+.page-tree3d:has(.living-tree) .tree3d-devbar{max-width:98%;overflow-x:auto;white-space:nowrap}
+.page-tree3d:has(.living-tree) .tree3d-devbar button{padding-inline:7px}
+.page-tree3d:has(.tree3d-devbar) .lt-footer{bottom:49px}
+.page-tree3d:has(.lt-covered,.lt-quiet,.in-flight) .tree3d-devbar{display:none}

@@ -1,18 +1,16 @@
 import { t } from "@biotrace/messages";
-import { useMemo } from "react";
 import { collectionTreeDoorUrl } from "../themes/collectionAssets";
-import { buildSpeciesTree, chainOf, collectEntries, labelOf, orderKids, type TreeCollectible } from "../tree/treeModel";
+import { type SpeciesTree, chainOf, collectEntries, labelOf, orderKids, type TreeCollectible } from "../tree/treeModel";
 import { FieldIcon } from "./FieldIcon";
 
 type Props = {
-  entries: TreeCollectible[];
+  tree: SpeciesTree;
   focusId: string | null;
   onFocusChange: (id: string | null) => void;
   onOpenEntry: (entry: TreeCollectible) => void;
 };
 
-export function CollectionTreeIndex({ entries, focusId, onFocusChange, onOpenEntry }: Props) {
-  const tree = useMemo(() => buildSpeciesTree(entries), [entries]);
+export function CollectionTreeIndex({ tree, focusId, onFocusChange, onOpenEntry }: Props) {
   const branch = tree.byId.get(focusId ?? "") ?? tree.root;
   const collected = collectEntries(branch);
   const children = orderKids(branch.ch).sort((left, right) => right.got - left.got);

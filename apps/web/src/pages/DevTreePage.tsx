@@ -8,10 +8,14 @@
  * 而且冷启动态（一条收集都没有）恰恰是最该反复看的状态 —— 新用户看到的就是它。
  * 参照 /dev/settle-art 的先例。
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import type { CollectionEntry, Rarity, Taxonomy } from "../api";
-import SpeciesTree3D from "../components/SpeciesTree3D";
+import LegacyTree from "../components/SpeciesTree3D";
+import LivingTree from "../components/LivingTree";
+import { t } from "@biotrace/messages";
+import { samples } from "../dev/field-tour/model";
+import { collectible } from "../dev/field-tour/treeRecords";
 
 /** 造假收集条目。路径都取真实存在于骨架里的类群，否则挂不上树。 */
 const MOCK_PATHS: { path: [string, string][]; zh: string; sci: string }[] = [
@@ -119,27 +123,29 @@ function wideEntries(n: number): CollectionEntry[] {
 
 export default function DevTreePage() {
   const [sp, setSp] = useSearchParams();
-  const navigate = useNavigate();
   const n = Math.max(0, Math.min(400, Number(sp.get("mock") ?? 0) || 0));
   // ?wide=N 叠在普通 mock 之上：情况 3 的验证数据，见 wideEntries
   const w = Math.max(0, Math.min(600, Number(sp.get("wide") ?? 0) || 0));
-  const entries = useMemo(() => [...mockEntries(n), ...wideEntries(w)], [n, w]);
+  const photos = sp.has("photos");
+  const entries = useMemo(() => photos ? samples.map(collectible) : [...mockEntries(n), ...wideEntries(w)], [n, w, photos]);
   const focusId = sp.get("at");
+  const [failed,setFailed]=useState(false);
+  const legacy=["legacy","layout","fanout","labels"].some(key=>sp.has(key));
+  const navigate=useNavigate();
 
-  return (
-    <div className="page-tree3d">
-      <SpeciesTree3D
-        entries={entries}
-        focusId={focusId}
-        onFocusChange={(id) => {
+  const onFocusChange=(id:string|null)=>{
           const next = new URLSearchParams(sp);
           if (id) next.set("at", id);
           else next.delete("at");
           setSp(next, { replace: true });
-        }}
-        onOpenEntry={(e) => navigate(`/collection/species/${e.id}`)}
-      />
-      <div className="tree3d-devbar">
+  }
+  const view={entries,focusId,onFocusChange}
+  return (
+    <div className="page-tree3d">
+      {legacy ? <LegacyTree {...view} onOpenEntry={e=>navigate(`/collection/species/${e.id}`)}/>
+       : failed ? <p>{t("tree3d.webglFailed")}</p> : <LivingTree {...view} onFallback={()=>setFailed(true)}/>}
+
+      {!photos&&<div className="tree3d-devbar">
         {[0, 6, 21, 60, 140].map((v) => (
           <button
             type="button"
@@ -173,7 +179,7 @@ export default function DevTreePage() {
             {v === 0 ? "窄" : `菊科 ${v} 属`}
           </button>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }
