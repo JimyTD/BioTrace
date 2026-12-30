@@ -17,6 +17,18 @@
   --lt-dew: #ffbe43;
   --lt-flare: #ffab23ed;
   --lt-pin: #563414;
+  --lt-preview-bed: #193842;
+  --lt-preview-paper: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--lt-paper) 98%, transparent),
+    color-mix(in srgb, var(--lt-paper) 90%, transparent)
+  );
+  --lt-preview-shadow: 0 8px 20px #07222838, 0 1px 3px #11281c24;
+  --lt-preview-radius: 13px;
+  --lt-thumb-radius: 7px;
+  --lt-preview-count: #854912;
+  --lt-preview-title: 600 21px/1.2 var(--lt-serif);
+  --lt-preview-detail: 500 12px/1.4 system-ui, sans-serif;
   --lt-label-shade: 0 1px 3px #132e2b, 0 0 6px #1c281b, 0 0 12px #18271c;
   --lt-header: linear-gradient(#f3f7f9f7, #f3f7f9bb 54%, transparent);
   --lt-horizon: linear-gradient(#edf4f5b0, transparent);

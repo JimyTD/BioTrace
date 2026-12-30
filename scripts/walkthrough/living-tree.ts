@@ -7,7 +7,7 @@ import {
   collectEntries,
   type TreeNode,
 } from "../../apps/web/src/tree/treeModel";
-import { children, countOf, tourPath } from "../../apps/web/src/tree/living/model";
+import { children, countOf, tourPath, footprintPicker } from "../../apps/web/src/tree/living/model";
 import { lineage, kingdoms } from "../../apps/web/src/tree/living/lineage";
 import { planBranches, makeScene, footprintCount } from "../../apps/web/src/tree/living/scene";
 import type { Renderer } from "../../apps/web/src/tree/living/renderer";
@@ -20,6 +20,41 @@ const clean = model([]),
   reversed = model([...entries].reverse());
 assert.equal(clean.realCount, clean.byId.size);
 assert.equal(full.totalGot, entries.length);
+assert.equal(footprintPicker(clean.byId.values())(clean.root), null);
+const pick = footprintPicker(full.byId.values());
+const history: TreeNode[] = [];
+for (let i = 0; i < 100; i++) {
+  const destination = pick(full.root);
+  assert.ok(destination && destination.got && destination.parent && !history.includes(destination));
+  history.push(destination);
+  if (history.length > 5) history.shift();
+}
+// A record without a photo or Chinese name still lights up its lineage.
+const unknownRank = { name_la: null, name_zh: null };
+const microbes = model([
+  {
+    ...entries[0],
+    commonName: null,
+    coverDisplayUrl: null,
+    taxonomy: {
+      kingdom: { name_la: "Archaea", name_zh: null },
+      phylum: unknownRank,
+      class: unknownRank,
+      order: unknownRank,
+      family: unknownRank,
+      genus: unknownRank,
+      species: { name_la: "Test archaeon", name_zh: null },
+    },
+  },
+]);
+const microPick = footprintPicker(microbes.byId.values());
+const destinations = Array.from({ length: 4 }, () => microPick(microbes.root)?.id);
+assert.deepEqual(new Set(destinations), new Set(["0:Archaea", "6:Test archaeon"]));
+assert.deepEqual(destinations.slice(0, 2), destinations.slice(2));
+const only = microbes.byId.get("0:Archaea")!;
+const single = footprintPicker([only]);
+assert.equal(single(only), only);
+assert.equal(single(only), only);
 assert.equal(full.root.ch.length, kingdoms.length);
 const expandable = [...full.byId.values()].filter((n) => n.ch.length);
 assert.equal(collectEntries(full.root).length, entries.length);

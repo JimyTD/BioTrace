@@ -192,7 +192,9 @@
 }
 .living-tree .bt-tree-name.is-pinned {
   color: var(--lt-light);
-  text-shadow: var(--lt-label-shade), 0 0 8px var(--lt-flare);
+  text-shadow:
+    var(--lt-label-shade),
+    0 0 8px var(--lt-flare);
 }
 .lt-root .bt-tree-name.is-pinned {
   background: var(--lt-pin);
@@ -301,11 +303,14 @@
   text-shadow: var(--lt-halo);
 }
 .lt-footer > button {
+  flex: none;
+  white-space: nowrap;
   font-size: 13px;
   min-height: 40px;
   text-shadow: inherit;
 }
 .lt-footer > div {
+  min-width: 0;
   display: flex;
   position: relative;
   align-items: center;
@@ -337,6 +342,168 @@
   width: 14px;
   height: 14px;
   border-width: 2px;
+}
+.living-tree .lt-footer .lt-shuffle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--lt-glass);
+  border: 1px solid var(--lt-rim);
+}
+.lt-footer .lt-shuffle svg {
+  width: 22px;
+  height: 22px;
+}
+.lt-preview .lt-footer {
+  visibility: hidden;
+  opacity: 0;
+}
+/* Lift only the overview while the card replaces the footer. All hit
+   coordinates are relative to the stage, so the root markers move with it. */
+.lt-root {
+  background: var(--lt-preview-bed);
+}
+.lt-root .lt-stage {
+  transition: transform 0.42s cubic-bezier(0.22, 0.75, 0.24, 1);
+}
+.lt-root .lt-stage::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 96px;
+  background: linear-gradient(transparent, var(--lt-preview-bed));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.lt-root.lt-preview .lt-stage {
+  transform: translateY(clamp(-76px, 14cqh - 166px, -48px));
+}
+.lt-root.lt-preview .lt-stage::after {
+  opacity: 1;
+}
+/* On short displays lifting the whole crown puts its top label under the
+   controls. Fit the camera and its hit map to the remaining space instead. */
+@container (max-height: 729px) {
+  .lt-root.lt-preview .lt-stage {
+    transform: none;
+    height: calc(100% - 78px);
+  }
+}
+.living-tree .lt-branch-card {
+  position: absolute;
+  inset: auto 16px 14px;
+  min-height: 84px;
+  padding: 10px 14px 10px 10px;
+  z-index: 2;
+  justify-content: flex-start;
+  gap: 14px;
+  text-align: left;
+  color: var(--lt-ink);
+  background: var(--lt-preview-paper);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--lt-rim);
+  border-radius: var(--lt-preview-radius);
+  box-shadow: var(--lt-preview-shadow);
+  animation: lt-preview-in 0.32s ease-out both;
+}
+@keyframes lt-preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.lt-specimen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 62px;
+  height: 62px;
+  overflow: hidden;
+  border-radius: var(--lt-thumb-radius);
+  color: var(--leaf);
+  background: color-mix(in srgb, var(--leaf) 12%, var(--lt-paper));
+}
+.lt-branch-card .lt-specimen svg {
+  width: 48px;
+  height: 48px;
+}
+.lt-specimen img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lt-branch-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 7px;
+}
+.lt-branch-copy > span {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+}
+.lt-branch-copy strong {
+  font: var(--lt-preview-title);
+  flex: none;
+  max-width: 100%;
+}
+.lt-branch-copy strong.long {
+  font-size: 16px;
+}
+.lt-branch-copy strong.long + i {
+  display: none;
+}
+.lt-branch-copy :is(strong, i),
+.lt-branch-copy > span > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lt-branch-copy > span:last-child {
+  font: var(--lt-preview-detail);
+  color: var(--lt-muted);
+}
+.lt-branch-copy > span > span + span {
+  flex: none;
+  padding-left: 10px;
+  border-left: 1px solid var(--lt-line);
+}
+.lt-branch-copy .lt-collected {
+  color: var(--lt-preview-count);
+}
+.lt-collected::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lt-dew);
+  box-shadow: 0 0 5px var(--lt-light);
+  margin-right: 6px;
+  vertical-align: 2px;
+}
+@media (max-width: 360px) {
+  .living-tree .lt-branch-card {
+    inset-inline: 10px;
+    gap: 8px;
+  }
+  .lt-footer {
+    padding-inline: 8px;
+    gap: 3px;
+  }
+  .lt-specimen {
+    flex-basis: 48px;
+    height: 48px;
+  }
 }
 .lt-sheet,
 .lt-info {
@@ -594,6 +761,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .living-tree .lt-branch-card {
+    animation: none;
+  }
   .living-tree * {
     transition: none !important;
   }

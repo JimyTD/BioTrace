@@ -12,6 +12,21 @@ export function countOf(n: TreeNode) {
     .flatMap((count, i) => (count ? [t("tree3d.childGroup", { count, rank: formatRank(RANKS[i]) })] : []))
     .join(" · ");
 }
+// One ticket per branch, including ancestors and leaves. Keep the history
+// local to this tree, releasing the oldest exclusion first on small trees.
+export function footprintPicker(nodes: Iterable<TreeNode>) {
+  const candidates = Array.from(nodes).filter((n) => n.parent && n.got > 0);
+  const recent: TreeNode[] = [];
+  return (current: TreeNode) => {
+    if (!candidates.length) return null;
+    let choices = candidates.filter((n) => !recent.includes(n));
+    if (choices.length > 1) choices = choices.filter((n) => n !== current);
+    const chosen = choices[Math.floor(Math.random() * choices.length)];
+    recent.push(chosen);
+    if (recent.length >= candidates.length || recent.length > 5) recent.shift();
+    return chosen;
+  };
+}
 // Choose a route by actual depth and collection membership. Empty collections can still explore the shared backbone.
 export function tourPath(start: TreeNode) {
   const candidates: TreeNode[] = [];

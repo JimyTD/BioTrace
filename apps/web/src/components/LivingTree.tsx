@@ -79,6 +79,51 @@ function Records({ node, open }: { node: TreeNode; open: (e: TreeCollectible) =>
   );
 }
 
+function BranchCard({ node, open }: { node: TreeNode; open: () => void }) {
+  const title = labelOf(node);
+  const latin = title !== node.la ? node.la : "";
+  const detail = countOf(node) || rank(node);
+  const status = node.got
+    ? t("tree3d.statGot", { count: node.got })
+    : t(kvis(node.kingdom).dead ? "tree3d.notCollectible" : "tree3d.noFootprint");
+  return (
+    <button className="lt-branch-card" onClick={open} style={styleOf(node)} aria-live="polite">
+      <span className="lt-specimen">
+        <svg viewBox="0 0 60 60" aria-hidden="true">
+          <path d="M12 54Q28 34 40 14M22 41L18 24M29 32L46 26M34 24L31 13M17 47L32 44" />
+          <path
+            d="M36 20Q36 8 51 5Q49 18 36 20M30 32Q36 20 53 24Q43 34 30 32M21 39Q10 35 15 17Q23 25 21 39M17 47Q28 38 43 44Q31 52 17 47M33 23Q24 15 29 6Q35 12 33 23"
+            fill="currentColor"
+            stroke="none"
+          />
+        </svg>
+        {node.coverUrl && (
+          <img
+            key={node.coverUrl}
+            src={node.coverUrl}
+            alt=""
+            draggable={false}
+            onError={(e) => {
+              e.currentTarget.hidden = true;
+            }}
+          />
+        )}
+      </span>
+      <span className="lt-branch-copy">
+        <span>
+          <strong className={title.length > 8 ? "long" : undefined}>{title}</strong>
+          {latin && <i lang="la">{latin}</i>}
+        </span>
+        <span>
+          <span>{detail}</span>
+          <span className={node.got ? "lt-collected" : undefined}>{status}</span>
+        </span>
+      </span>
+      <FieldIcon name="next" size={20} />
+    </button>
+  );
+}
+
 function Encounter({
   node,
   entry,
@@ -95,8 +140,7 @@ function Encounter({
   // A cache refresh may replace the node without unmounting this view.
   // Keep the chosen track, but always read its current photo and caption.
   const [selection, setSelection] = useState<Pick<TreeCollectible, "track" | "id">>();
-  const item =
-    node.own.find((e) => e.track === selection?.track && e.id === selection.id) ?? entry ?? node.own[0];
+  const item = node.own.find((e) => e.track === selection?.track && e.id === selection.id) ?? entry ?? node.own[0];
   const [failedSrc, setFailedSrc] = useState<string>();
   const [large, setLarge] = useState(false);
   const src = item?.coverDisplayUrl;
@@ -198,6 +242,7 @@ export default function LivingTree(props: Props) {
   const refs = useRef(props);
   refs.current = props;
   const [quiet, setQuiet] = useState(false);
+  const [preview, setPreview] = useState<TreeNode | null>(null);
   const [arrival, setArrival] = useState<Arrival | null>(null);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [focus, setFocus] = useState(tree.root);
@@ -211,6 +256,7 @@ export default function LivingTree(props: Props) {
   }, []);
   useEffect(() => {
     setBusy(true);
+    setPreview(null);
     setArrival(null);
     setSheet(null);
     setQuiet(false);
@@ -237,6 +283,7 @@ export default function LivingTree(props: Props) {
               setArrival({ node, entry });
               notify(node);
             },
+            preview: setPreview,
             quiet: setQuiet,
             leave() {
               refs.current.onLeave?.();
@@ -288,6 +335,11 @@ export default function LivingTree(props: Props) {
         return;
       }
       if (sheet || arrival || e.target instanceof HTMLButtonElement) return;
+      if (e.key === "Enter" && preview) {
+        e.preventDefault();
+        viewer.current?.openPreview();
+        return;
+      }
       if (e.key === " ") {
         e.preventDefault();
         viewer.current?.watch();
@@ -311,7 +363,11 @@ export default function LivingTree(props: Props) {
   return (
     <div
       className={
-        "living-tree" + (inRoot ? " lt-root" : "") + (quiet ? " lt-quiet" : "") + (covered ? " lt-covered" : "")
+        "living-tree" +
+        (inRoot ? " lt-root" : "") +
+        (quiet ? " lt-quiet" : "") +
+        (covered ? " lt-covered" : "") +
+        (preview ? " lt-preview" : "")
       }
     >
       <div className="lt-stage" ref={host} inert={covered} />
@@ -354,7 +410,7 @@ export default function LivingTree(props: Props) {
           {t("tree3d.index")}
         </button>
       </header>
-      <footer className="lt-footer" inert={covered}>
+      <footer className="lt-footer" inert={covered || !!preview}>
         {focus.got > 0 ? (
           <button onClick={() => setSheet("records")}>
             {t("tree3d.statGot", { count: focus.got })}
@@ -379,7 +435,31 @@ export default function LivingTree(props: Props) {
           </div>
         )}
         {!inRoot && <button onClick={() => go(null)}>{t("tree3d.crumbRoot")}</button>}
+        {tree.root.got > 0 && (
+          <button
+            className="lt-shuffle"
+            aria-label={t("tree3d.shuffle")}
+            title={t("tree3d.shuffle")}
+            onClick={() => viewer.current?.shuffle()}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <g transform="rotate(12 12 12)">
+                <rect x="3" y="3" width="18" height="18" rx="4" />
+                <g fill="currentColor" stroke="none">
+                  <circle cx="8" cy="8" r="1.3" />
+                  <circle cx="16" cy="8" r="1.3" />
+                  <circle cx="12" cy="12" r="1.3" />
+                  <circle cx="8" cy="16" r="1.3" />
+                  <circle cx="16" cy="16" r="1.3" />
+                </g>
+              </g>
+            </svg>
+          </button>
+        )}
       </footer>
+      {preview && !covered && !quiet && (
+        <BranchCard key={preview.id} node={preview} open={() => viewer.current?.openPreview()} />
+      )}
       {sheet && (
         <section
           className="lt-sheet"

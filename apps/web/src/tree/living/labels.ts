@@ -115,7 +115,10 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
           const nudge = 1 - smooth((Math.abs(box.x - x) - (w + box.w) / 2 - 6) / 16);
           if (Math.abs(box.y - y) < h + 2) y += (y > box.y ? 1 : -1) * (h + 2 - Math.abs(box.y - y)) * nudge;
         }
-        place(l, x, Math.min(height - 62, Math.max(104, y)), a, b, pinned);
+        // The short-screen card already reserves space beneath the stage.
+        // Leave enough of the leader exposed for its endpoint to be tappable.
+        const compact = pinned && height < 600;
+        place(l, x, Math.min(height - (compact ? 42 : 62), Math.max(compact ? 86 : 104, y)), a, b, pinned);
       }
       return;
     }
@@ -173,11 +176,9 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
     calling.g.style.setProperty("--pulse", (smooth(age / 0.64) * (1 - smooth((age - 0.64) / 1.21))).toFixed(2));
     return { owner: calling.site.order, age, pinned: false };
   }
-  function pickLight(scene: Scene, x: number, y: number, time: number) {
-    // The marker wins over the foliage behind it. Never infer the owner
-    // of a free glint from a nearby label or from the nearest branch.
+  function pickAnchor(x: number, y: number) {
     let hit: Site | undefined,
-      best = 15;
+      best = 17;
     for (const l of hits) {
       if (!l.shown) continue;
       const d = Math.hypot(x - l.anchor[0], y - l.anchor[1]);
@@ -186,7 +187,11 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
         hit = l.site;
       }
     }
-    if (hit) return hit.node.got ? hit : undefined;
+    return hit;
+  }
+  function pickLight(scene: Scene, x: number, y: number, time: number) {
+    let hit: Site | undefined,
+      best = 15;
     const breeze = scene.bearing?.(angle, pitch).wind[3] ?? 0;
     const visible = scene.visible?.(angle) ?? scene.targets.map((site) => ({ site, q: 0 }));
     for (const { site, q } of visible) {
@@ -230,5 +235,5 @@ export function labels(host: HTMLElement, enter: (site: Site) => void) {
     }
     return hit;
   }
-  return { measure, layout, pick, pickLight, signal, bind };
+  return { measure, layout, pick, pickAnchor, pickLight, signal, bind };
 }

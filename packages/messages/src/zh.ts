@@ -246,6 +246,7 @@ const zhCore = {
   "collection.reelPosition": "{current} / {total}",
 
   "tree3d.tour": "沿枝漫游",
+  "tree3d.shuffle": "随机探索已收录的分枝",
   "tree3d.watch": "隐藏界面",
   "tree3d.static": "静态索引",
   "tree3d.switch3d": "进入立体树",

@@ -2,11 +2,12 @@ import { type TreeNode, type SpeciesTree, type TreeCollectible } from "../treeMo
 import { renderer } from "./renderer";
 import { base, makeScene, type Scene, type Site } from "./scene";
 import { labels, smooth } from "./labels";
-import { tourPath } from "./model";
+import { footprintPicker, tourPath } from "./model";
 
 type View = Scene & { angle: number; pitch: number };
 type Events = {
   focus: (node: TreeNode) => void;
+  preview: (node: TreeNode | null) => void;
   arrival: (node: TreeNode, item?: TreeCollectible) => void;
   quiet: (value: boolean) => void;
   leave: () => void;
@@ -27,6 +28,7 @@ export function createViewer(
   initialEntry?: Pick<TreeCollectible, "track" | "id">,
 ) {
   const { root, byId } = tree;
+  const pickFootprint = footprintPicker(byId.values());
   const canvas = document.createElement("canvas");
   host.replaceChildren(canvas);
   const gl = renderer(canvas);
@@ -49,7 +51,8 @@ export function createViewer(
   let tour: Tour | null = null,
     drag: Touch | null = null,
     arrival: Arrival | null = null,
-    pinned: Site | null = null;
+    pinned: Site | null = null,
+    preview: TreeNode | null = null;
   let dirty = false,
     raf = 0,
     last = performance.now(),
@@ -150,6 +153,15 @@ export function createViewer(
   function remember() {
     views.set(scene.node.id, { angle: pan, pitch: tilt });
   }
+  function dismissPreview() {
+    if (!preview) return;
+    // While the card is open only the turn towards its branch can be in progress.
+    flight = null;
+    pinned = null;
+    preview = null;
+    events.preview(null);
+    resumeAt = performance.now() + 1250;
+  }
   function make(n: TreeNode, focus?: TreeNode) {
     const view = makeScene(n, gl);
     const prev = views.get(n.id);
@@ -164,7 +176,7 @@ export function createViewer(
     scene = view;
     pending = null;
     drag = null;
-    pinned = null;
+    dismissPreview();
     host.classList.remove("in-flight");
     pan = scene.angle;
     tilt = scene.pitch;
@@ -177,7 +189,7 @@ export function createViewer(
   }
   function watch(value: boolean) {
     quiet = value;
-    if (value) pinned = null;
+    if (value) dismissPreview();
     events.quiet(quiet);
     if (scene && !flight && !arrival) draw();
   }
@@ -358,6 +370,7 @@ export function createViewer(
     resumeAt = performance.now() + 1250;
   }
   function enter(site: Site) {
+    dismissPreview();
     if (flight || arrival) return;
     if (!site.node.ch.length) {
       show(site.node);
@@ -373,6 +386,7 @@ export function createViewer(
     });
   }
   function seek(id: string | null, item?: TreeCollectible, initializing = false) {
+    dismissPreview();
     const node = id ? (byId.get(id) ?? root) : root;
     const end = node.ch.length === 0 ? node : null;
     const target = end?.parent ?? node;
@@ -403,6 +417,12 @@ export function createViewer(
       closePhoto();
       return;
     }
+    if (preview) {
+      dismissPreview();
+      draw();
+      schedule();
+      return;
+    }
     if (flight) {
       // Cancel a navigation back to its exact starting view.
       flight = null;
@@ -429,22 +449,28 @@ export function createViewer(
     if (!next.targets.some((s) => s.node === scene.node)) finish();
     else travel(next, scene, true, finish);
   }
-  function locate(n: TreeNode, fromLight = false) {
+  function locate(n: TreeNode) {
+    if (!n.parent || arrival || (flight && !preview)) return;
+    dismissPreview();
+    // Show the selected branch in its parent, even for a terminal species.
+    // Jump close to a distant target before turning instead of spinning through every sibling.
+    if (n.parent !== scene.node) {
+      remember();
+      const next = make(n.parent, n);
+      scene.free();
+      land(next);
+    }
     const site = scene.targets.find((s) => s.node === n);
-    if (!site) {
-      seek(n.id);
-      return;
-    }
-    if (!scene.circuit && !fromLight) {
-      enter(site);
-      return;
-    }
+    preview = n;
+    events.preview(n);
+    // Incomplete taxonomies can attach directly to the root outside the eight painted slots.
+    if (!site) return;
     const from = pan,
       alt = tilt;
     let d: number;
     if (scene.node === root) {
       // Take the shortest arc to bring the kingdom's anchor to the front.
-      const turn = Math.atan2(-site.p[0], site.p[2]) - from;
+      const turn = Math.atan2(-site.p[0], site.p[2]) + 0.24 - from;
       d = Math.atan2(Math.sin(turn), Math.cos(turn));
     } else {
       const target = from - scene.displacement!(site, from);
@@ -470,7 +496,8 @@ export function createViewer(
       stopTour();
       return;
     }
-    if (arrival || flight || paused || drag) return;
+    if (arrival || (flight && !preview) || paused || drag) return;
+    if (preview) flight = null;
     canvas.setPointerCapture(e.pointerId);
     drag = { x: e.clientX, y: e.clientY, pan, tilt, pointer: e.pointerId };
   };
@@ -478,7 +505,7 @@ export function createViewer(
     if (!drag || drag.pointer !== e.pointerId) return;
     const dx = ((e.clientX - drag.x) * 390) / canvas.clientWidth;
     const dy = ((e.clientY - drag.y) * 844) / canvas.clientHeight;
-    if (Math.hypot(dx, dy) > 5) pinned = null;
+    if (Math.hypot(dx, dy) > 5) dismissPreview();
     pan =
       scene.node === root
         ? drag.pan + dx * 0.006
@@ -503,13 +530,19 @@ export function createViewer(
     const box = host.getBoundingClientRect();
     const x = e.clientX - box.left,
       y = e.clientY - box.top;
+    const anchor = marks.pickAnchor(x, y);
+    if (anchor) {
+      guard(() => enter(anchor));
+      return;
+    }
     const glint = marks.pickLight(scene, x, y, seconds);
     if (glint) {
-      guard(() => locate(glint.node, true));
+      guard(() => (glint === pinned ? enter(glint) : locate(glint.node)));
       return;
     }
     const site = marks.pick(scene, x, y);
     if (site) guard(() => enter(site));
+    else if (preview) guard(back);
     else watch(true);
   };
   canvas.onpointercancel = () => {
@@ -549,12 +582,25 @@ export function createViewer(
     dispose,
     back: () => guard(back),
     locate: (n: TreeNode) => guard(() => locate(n)),
+    openPreview: () =>
+      guard(() => {
+        if (pinned) enter(pinned);
+        else if (preview) seek(preview.id);
+      }),
+    shuffle: () =>
+      guard(() => {
+        if (flight || arrival || paused || quiet || drag) return;
+        const next = pickFootprint(scene.node);
+        if (next) locate(next);
+      }),
     seek: (id: string | null, item?: TreeCollectible) => guard(() => seek(id, item)),
     active: () => arrival?.node ?? scene?.node,
     pause: (value: boolean) => {
       paused = value;
+      if (value) dismissPreview();
       if (!value) {
         last = performance.now();
+        dirty = true;
         schedule();
       }
     },
