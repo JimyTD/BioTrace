@@ -1,6 +1,7 @@
 import { formatRank, t } from "@biotrace/messages";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useBackClose } from "../androidBack";
+import { api } from "../api";
 import { prefersReducedMotion } from "../motion";
 import {
   buildSpeciesTree,
@@ -14,14 +15,18 @@ import {
 } from "../tree/treeModel";
 import { kvis } from "../tree/geom";
 import { lineage } from "../tree/living/lineage";
-import { children, countOf } from "../tree/living/model";
+import { children, countOf, treeSession } from "../tree/living/model";
+import { createAtlas } from "../tree/living/atlas";
 import { createViewer, type TreeViewer } from "../tree/living/viewer";
 import { PhotoViewer } from "./PhotoViewer";
 import { FieldIcon } from "./FieldIcon";
+import "./SpeciesTree3D.css";
 import "./LivingTree.css";
+import "./TreeViews.css";
 import "../themes/living-tree.css";
 
 type Props = {
+  userId?: string;
   entries: TreeCollectibleInput[];
   initialEntry?: Pick<TreeCollectible, "track" | "id">;
   focusId: string | null;
@@ -37,6 +42,104 @@ const styleOf = (n: TreeNode) => (n.lvl < 0 ? undefined : ({ "--leaf": lineage(n
 const rank = (n: TreeNode) => formatRank(RANKS[n.lvl]);
 const name = (e: TreeCollectible) => e.commonName || e.scientificName || t("tree3d.unnamed");
 const cardTitle = (item: TreeCollectible) => t(item.track === "pet" ? "detail.petCard" : "detail.speciesCard");
+
+type Mode = "painting" | "atlas";
+function TreeSwitch({ mode, choose }: { mode: Mode; choose: (view: Mode) => void }) {
+  return (
+    <div className="lt-switch" role="group" aria-label={t("tree3d.view")}>
+      {(["painting", "atlas"] as const).map((view) => {
+        const label = t(view === "painting" ? "tree3d.painting" : "tree3d.atlas");
+        return (
+          <button
+            key={view}
+            aria-pressed={mode === view}
+            aria-label={label}
+            title={label}
+            onClick={() => choose(view)}
+          >
+            <svg viewBox="0 0 28 28" aria-hidden="true">
+              {view === "painting" ? (
+                <>
+                  <path
+                    fill="currentColor"
+                    stroke="none"
+                    d="M5 16.3C.4 14 2.4 8.5 5.9 8.3 6.1 5.6 8.4 4.4 10.4 5 12 1.2 17.6 1.5 18.5 5.4 21.3 4.6 23.1 6.7 22.7 9.1 27.6 11.4 25.1 17 21.4 17.2 19.9 18.6 17.6 18.5 15.7 17.3L20.5 11.2 15 15.2 14.2 7.2 13 14.8 7.3 10.4 12 17C9.1 19 6.4 18.2 5 16.3Z"
+                  />
+                  <path d="M14 14v8m-4 2 4-2 4 2" strokeWidth="2" />
+                </>
+              ) : (
+                <>
+                  <path d="M14 4v18m-4 2 4-2 4 2M5 10l9 8 9-8M8 6l6 6 6-6M4 15l10 4 10-4" strokeWidth="1.25" />
+                  <g fill="currentColor" stroke="none">
+                    {[
+                      [14, 4],
+                      [8, 6],
+                      [20, 6],
+                      [5, 10],
+                      [23, 10],
+                      [4, 15],
+                      [24, 15],
+                      [14, 12],
+                      [14, 19],
+                      [9, 16],
+                      [19, 16],
+                    ].map(([x, y]) => (
+                      <circle key={x + "-" + y} cx={x} cy={y} r={y === 4 ? 2 : 1.65} />
+                    ))}
+                  </g>
+                </>
+              )}
+            </svg>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function TourCaption({ node }: { node: TreeNode }) {
+  return (
+    <div className="lt-subtitle" aria-live="polite">
+      <div key={node.id}>
+        <strong>{labelOf(node)}</strong>
+        <i>{node.la === labelOf(node) ? rank(node) : node.la}</i>
+      </div>
+      <span>
+        {chainOf(node).map((n) => (
+          <b key={n.id} style={styleOf(n)} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function PhotoOrigin({ id }: { id: string }) {
+  const [line, setLine] = useState("");
+  useEffect(() => {
+    let live = true;
+    api
+      .getObservation(id)
+      .then(({ observation }) => {
+        const date = observation.capturedAt ? new Date(observation.capturedAt) : null;
+        if (live)
+          setLine(
+            [
+              date && Number.isFinite(+date)
+                ? date.toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" })
+                : null,
+              observation.locationLabel,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          );
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [id]);
+  return line ? <small className="lt-photo-origin">{line}</small> : null;
+}
 
 function Path({ node, go }: { node: TreeNode; go: (n: TreeNode | null) => void }) {
   return (
@@ -211,6 +314,7 @@ function Encounter({
           <div>
             <h2>{name(item)}</h2>
             <i lang="la">{node.la}</i>
+            {item.coverObservationId && <PhotoOrigin key={item.coverObservationId} id={item.coverObservationId} />}
           </div>
           <span>
             {rank(node)}
@@ -232,6 +336,19 @@ function Encounter({
 
 export default function LivingTree(props: Props) {
   const tree = useMemo(() => buildSpeciesTree(props.entries), [props.entries]);
+  const session = useMemo(() => treeSession(tree), [tree]);
+  const storageKey = "bt_tree_view_v1:" + (props.userId ?? "demo");
+  const [mode, setMode] = useState<Mode>(() => {
+    try {
+      return localStorage.getItem(storageKey) === "atlas" ? "atlas" : "painting";
+    } catch {
+      return "painting";
+    }
+  });
+  const [notice, setNotice] = useState<Mode | null>(null);
+  const [subtitle, setSubtitle] = useState<TreeNode | null>(null);
+  const snapshot = useRef<HTMLCanvasElement>(null);
+  const switching = useRef<{ selection: TreeNode | null } | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const owners = useMemo(() => {
     const map = new Map<TreeCollectible, TreeNode>();
@@ -248,6 +365,35 @@ export default function LivingTree(props: Props) {
   const [focus, setFocus] = useState(tree.root);
   const [reduced, setReduced] = useState(prefersReducedMotion);
   const [busy, setBusy] = useState(true);
+  function choose(view: Mode) {
+    const v = viewer.current,
+      source = host.current?.querySelector("canvas"),
+      out = snapshot.current;
+    if (
+      view === mode ||
+      !v ||
+      switching.current ||
+      !source ||
+      !out ||
+      host.current?.classList.contains("in-flight")
+    )
+      return;
+    if (!reduced) {
+      v.redraw();
+      out.getAnimations().forEach((a) => a.cancel());
+      out.width = source.width;
+      out.height = source.height;
+      out.getContext("2d")?.drawImage(source, 0, 0);
+      out.style.opacity = "1";
+    }
+    switching.current = { selection: preview };
+    setMode(view);
+  }
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 1400);
+    return () => clearTimeout(timer);
+  }, [notice]);
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => setReduced(media.matches);
@@ -255,8 +401,12 @@ export default function LivingTree(props: Props) {
     return () => media.removeEventListener("change", update);
   }, []);
   useEffect(() => {
-    setBusy(true);
-    setPreview(null);
+    const swap = switching.current;
+    if (!swap) {
+      setBusy(true);
+      setPreview(null);
+    }
+    setSubtitle(null);
     setArrival(null);
     setSheet(null);
     setQuiet(false);
@@ -267,7 +417,9 @@ export default function LivingTree(props: Props) {
     // Defer the expensive context allocation past StrictMode's trial mount.
     const frame = requestAnimationFrame(() => {
       try {
-        viewer.current = createViewer(
+        host.current!.classList.remove("in-flight");
+        const create = mode === "atlas" ? createAtlas : createViewer;
+        viewer.current = create(
           host.current!,
           tree,
           refs.current.focusId,
@@ -284,6 +436,7 @@ export default function LivingTree(props: Props) {
               notify(node);
             },
             preview: setPreview,
+            subtitle: setSubtitle,
             quiet: setQuiet,
             leave() {
               refs.current.onLeave?.();
@@ -292,11 +445,32 @@ export default function LivingTree(props: Props) {
               refs.current.onFallback();
             },
           },
-          refs.current.initialEntry,
+          session,
+          swap ? undefined : refs.current.initialEntry,
+          swap?.selection,
         );
         const active = viewer.current.active() ?? tree.root;
         setFocus(active.ch.length ? active : (active.parent ?? tree.root));
         setBusy(false);
+        if (swap) {
+          switching.current = null;
+          try {
+            localStorage.setItem(storageKey, mode);
+          } catch {
+            /* Session-only in private storage. */
+          }
+          setNotice(mode);
+          const out = snapshot.current;
+          if (out) {
+            out.style.opacity = "0";
+            if (!reduced) {
+              const fade = out.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 460, easing: "ease-in-out" });
+              fade.onfinish = () => {
+                out.width = out.height = 1;
+              };
+            }
+          }
+        }
       } catch (error) {
         console.error(error);
         refs.current.onFallback();
@@ -307,7 +481,7 @@ export default function LivingTree(props: Props) {
       viewer.current?.dispose();
       viewer.current = null;
     };
-  }, [tree, reduced]);
+  }, [tree, reduced, session, mode, storageKey]);
   useEffect(() => {
     const v = viewer.current;
     const target = props.focusId ? (tree.byId.get(props.focusId) ?? tree.root) : tree.root;
@@ -364,13 +538,29 @@ export default function LivingTree(props: Props) {
     <div
       className={
         "living-tree" +
+        (mode === "atlas" ? " lt-atlas" : " lt-painting") +
         (inRoot ? " lt-root" : "") +
         (quiet ? " lt-quiet" : "") +
         (covered ? " lt-covered" : "") +
         (preview ? " lt-preview" : "")
       }
+      onPointerDownCapture={
+        quiet && subtitle
+          ? (e) => {
+              e.stopPropagation();
+              viewer.current?.back();
+            }
+          : undefined
+      }
     >
       <div className="lt-stage" ref={host} inert={covered} />
+      <canvas ref={snapshot} className="lt-snapshot" width={1} height={1} aria-hidden="true" />
+      {quiet && subtitle && <TourCaption node={subtitle} />}
+      {notice && !covered && !quiet && (
+        <div key={notice} role="status" className="lt-notice">
+          {t(notice === "atlas" ? "tree3d.atlas" : "tree3d.painting")}
+        </div>
+      )}
       {busy && <div className="tree3d-boot">{t("tree3d.growing")}</div>}
       <header className="lt-header" inert={covered}>
         {(!inRoot || props.onLeave) && (
@@ -389,6 +579,7 @@ export default function LivingTree(props: Props) {
             <b>{countOf(focus)}</b>
           </div>
         </section>
+        <TreeSwitch mode={mode} choose={choose} />
         {!reduced && (
           <button className="lt-icon" aria-label={t("tree3d.tour")} onClick={() => viewer.current?.play()}>
             <svg viewBox="0 0 24 24">
@@ -403,11 +594,16 @@ export default function LivingTree(props: Props) {
             <circle cx="12" cy="12" r="3" />
           </svg>
         </button>
-        <button className="lt-index" onClick={() => setSheet("index")}>
+        <button
+          className="lt-index"
+          aria-label={t("tree3d.index")}
+          title={t("tree3d.index")}
+          onClick={() => setSheet("index")}
+        >
           <svg viewBox="0 0 24 24">
             <path d="M8 5h13M8 12h13M8 19h13M3 5h.2M3 12h.2M3 19h.2" />
           </svg>
-          {t("tree3d.index")}
+          <span>{t("tree3d.index")}</span>
         </button>
       </header>
       <footer className="lt-footer" inert={covered || !!preview}>

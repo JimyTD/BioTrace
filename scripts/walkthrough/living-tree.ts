@@ -7,7 +7,7 @@ import {
   collectEntries,
   type TreeNode,
 } from "../../apps/web/src/tree/treeModel";
-import { children, countOf, tourPath, footprintPicker } from "../../apps/web/src/tree/living/model";
+import { children, countOf, tourPath, footprintPicker, treeSession } from "../../apps/web/src/tree/living/model";
 import { lineage, kingdoms } from "../../apps/web/src/tree/living/lineage";
 import { planBranches, makeScene, footprintCount } from "../../apps/web/src/tree/living/scene";
 import type { Renderer } from "../../apps/web/src/tree/living/renderer";
@@ -103,6 +103,22 @@ const pair = model([source, duplicate]);
 const animals = [...pair.byId.values()].filter((n) => n.own.length);
 assert.equal(animals.length, 1);
 assert.equal(animals[0].got, 2);
+const pairSession = treeSession(pair);
+assert.notEqual(pairSession.route(pair.root).item?.track, pairSession.route(pair.root).item?.track);
+const session = treeSession(full);
+const visited: string[] = [];
+for (let i = 0; i < 24; i++) {
+  const { path, item } = session.route(full.root);
+  assert.ok(item?.coverDisplayUrl && path.at(-1)?.own.includes(item));
+  assert.deepEqual(path, chainOf(path.at(-1)!));
+  assert.ok(!visited.includes(item.id));
+  visited.push(item.id);
+  if (visited.length > 5) visited.shift();
+}
+const aves = full.byId.get("2:Aves")!;
+assert.equal(session.route(aves).path[0].parent, aves);
+assert.ok(treeSession(clean).route(clean.root).path.length);
+assert.equal(treeSession(microbes).route(microbes.root).item, undefined);
 assert.equal(labelOf(animals[0]), duplicate.commonName);
 assert.deepEqual(lineage(animals[0]), lineage(full.byId.get(animals[0].id)!));
 assert.equal(model([{ ...source, taxonomy: null }]).totalGot, 0);

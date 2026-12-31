@@ -2,20 +2,21 @@ import { type TreeNode, type SpeciesTree, type TreeCollectible } from "../treeMo
 import { renderer } from "./renderer";
 import { base, makeScene, type Scene, type Site } from "./scene";
 import { labels, smooth } from "./labels";
-import { footprintPicker, tourPath } from "./model";
+import type { Route, TreeSession } from "./model";
 
 type View = Scene & { angle: number; pitch: number };
-type Events = {
+export type Events = {
   focus: (node: TreeNode) => void;
   preview: (node: TreeNode | null) => void;
   arrival: (node: TreeNode, item?: TreeCollectible) => void;
   quiet: (value: boolean) => void;
+  subtitle: (node: TreeNode | null) => void;
   leave: () => void;
   failure: () => void;
 };
 type Movement = (time: number) => void;
 type Touch = { x: number; y: number; pan: number; tilt: number; pointer: number };
-type Tour = { path: TreeNode[]; at: number | null; pan: number; tilt: number; step: number };
+type Tour = Route & { at: number | null; pan: number; tilt: number; step: number };
 type Arrival = { node: TreeNode; target: number[]; delta: number; progress: number };
 export type TreeViewer = ReturnType<typeof createViewer>;
 
@@ -25,17 +26,19 @@ export function createViewer(
   initial: string | null,
   reduce: boolean,
   events: Events,
+  session: TreeSession,
   initialEntry?: Pick<TreeCollectible, "track" | "id">,
+  selection?: TreeNode | null,
 ) {
   const { root, byId } = tree;
-  const pickFootprint = footprintPicker(byId.values());
+  const pickFootprint = session.pick;
   const canvas = document.createElement("canvas");
   host.replaceChildren(canvas);
   const gl = renderer(canvas);
   const marks = labels(host, (site) => guard(() => enter(site)));
   const controller = new AbortController(),
     { signal } = controller;
-  const views = new Map<string, { angle: number; pitch: number }>();
+  const views = session.painting;
   let scene: View,
     pending: View | null = null,
     flight: Movement | null = null;
@@ -195,28 +198,34 @@ export function createViewer(
   }
   function stopTour() {
     tour = null;
+    events.subtitle(null);
     watch(false);
   }
   function advanceTour(now: number) {
     if (!tour) return;
     const next = tour.path[0];
     if (!next) {
+      const item = tour.item;
       stopTour();
+      if (item) show(scene.node, item);
       return;
     }
     const site = scene.targets.find((s) => s.node === next);
     if (!site) {
+      const end = tour.path.at(-1) ?? next,
+        item = tour.item;
       stopTour();
-      seek(next.id);
+      seek(end.id, item);
       return;
     }
     if (tour.at === null) {
+      events.subtitle(scene.node);
       tour.at = now;
       tour.pan = pan;
       tour.tilt = tilt;
       tour.step = scene.circuit ? -scene.displacement!(site, pan) : 0;
     }
-    const hold = scene.circuit ? Math.min(4.6, 1.9 + 0.085 * Math.abs(tour.step)) : 2.1;
+    const hold = scene.circuit ? Math.min(4.6, 2.25 + 0.085 * Math.abs(tour.step)) : 2.25;
     const u = Math.min(1, (now - tour.at) / (hold * 1000));
     if (scene.node !== root) {
       pan = tour.pan + tour.step * smooth(u) + 0.2 * Math.sin(2 * u * Math.PI) * Math.sin(u * Math.PI);
@@ -225,8 +234,11 @@ export function createViewer(
     if (u === 1) {
       tour.path.shift();
       tour.at = null;
-      if (!next.ch.length) stopTour();
-      enter(site);
+      if (!next.ch.length || (!tour.path.length && tour.item)) {
+        const item = tour.item;
+        stopTour();
+        show(next, item);
+      } else enter(site);
     }
   }
   // The shared knot is held at a known screen position during the push.
@@ -397,6 +409,7 @@ export function createViewer(
     flight = null;
     drag = null;
     tour = null;
+    events.subtitle(null);
     dirty = false;
     pending?.free();
     pending = null;
@@ -449,7 +462,7 @@ export function createViewer(
     if (!next.targets.some((s) => s.node === scene.node)) finish();
     else travel(next, scene, true, finish);
   }
-  function locate(n: TreeNode) {
+  function locate(n: TreeNode, snap = false) {
     if (!n.parent || arrival || (flight && !preview)) return;
     dismissPreview();
     // Show the selected branch in its parent, even for a terminal species.
@@ -478,7 +491,7 @@ export function createViewer(
     }
     pinned = site;
     tween(
-      Math.min(1600, 330 + Math.abs(d) * (scene.node === root ? 275 : 97)),
+      snap ? 0 : Math.min(1600, 330 + Math.abs(d) * (scene.node === root ? 275 : 97)),
       (t) => {
         pan = from + d * smooth(t);
         tilt =
@@ -550,6 +563,7 @@ export function createViewer(
     schedule();
   };
   function dispose() {
+    if (scene) remember();
     destroyed = true;
     controller.abort();
     observer.disconnect();
@@ -577,9 +591,11 @@ export function createViewer(
         ? byId.get(initial)?.own.find((e) => e.id === initialEntry.id && e.track === initialEntry.track)
         : undefined;
     seek(initial, item, true);
+    if (selection && !arrival) locate(selection, true);
   });
   return {
     dispose,
+    redraw: draw,
     back: () => guard(back),
     locate: (n: TreeNode) => guard(() => locate(n)),
     openPreview: () =>
@@ -608,7 +624,12 @@ export function createViewer(
     play: () => {
       if (reduce || tour || flight || arrival) return;
       watch(true);
-      tour = { path: tourPath(scene.node), at: null, pan, tilt, step: 0 };
+      tour = { ...session.route(scene.node), at: null, pan, tilt, step: 0 };
+      if (!tour.path.length && tour.item) {
+        advanceTour(performance.now());
+        return;
+      }
+      events.subtitle(scene.node);
       schedule();
     },
     step: (direction: number) => {

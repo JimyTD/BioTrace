@@ -34,6 +34,7 @@ export type TreeCollectible = {
   commonName: string | null;
   scientificName: string | null;
   coverDisplayUrl: string | null;
+  coverObservationId?: string | null;
   taxonomy?: Taxonomy | null;
 };
 
@@ -50,6 +51,7 @@ export function toTreeCollectible(
     commonName: e.commonName,
     scientificName: e.scientificName,
     coverDisplayUrl: e.coverDisplayUrl,
+    coverObservationId: e.coverObservationId,
     taxonomy: e.taxonomy ?? null,
   };
 }

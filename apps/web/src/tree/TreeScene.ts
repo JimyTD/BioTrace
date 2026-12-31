@@ -15,6 +15,7 @@
  */
 import { formatRank, t } from "@biotrace/messages";
 import { batchKids, FAN_BATCH, labelOf, orderKids, RANKS, type TreeNode } from "./treeModel";
+import { lineage } from "./living/lineage";
 import {
   type V3,
   add, bez3, dot, h01, kingdomHex, kvis, len3, lookAt, m4mul, nrm, ortho, persp, scl, sub, UP,
@@ -101,6 +102,7 @@ const LAB_OLD = typeof location !== "undefined"
  */
 const LAB_STEP = 26;
 const LAB_OFFS = [0, -26, 26, -52, 52, -78, 78];
+const ATLAS_OFFS = [0,...Array.from({length:19},(_,i)=>[-30*(i+1),30*(i+1)]).flat()];
 /** 往背景色混。混向 BG 而不是灰度均值，色相才留得住。 */
 function towardBg(c: V3, k: number): V3 {
   return [
@@ -254,7 +256,16 @@ type Geo = {
   fbase?: V3;
 };
 
+export type AtlasCamera = {
+  yaw: number; pitch: number; dist: number; spin: number; page: number;
+  basis: [V3,V3,V3]; width: number; height: number;
+};
 export type TreeSceneEvents = {
+  cameras?: Map<string, AtlasCamera>;
+  reduce?: boolean;
+  onDrag?: () => void;
+  onTrace?: (node: TreeNode) => void;
+  onFailure?: () => void;
   /** 点了某个节点。canExpand=false 表示末端，树不动只出卡 */
   onPick: (node: TreeNode, canExpand: boolean) => void;
   onBlank: () => void;
@@ -571,6 +582,9 @@ export class TreeScene {
   private batchFocusId = "";
   private batchPages = 1;
   private cardOpen = false;
+  private selected: TreeNode | null = null;
+  private paused = false;
+  private hits: { node: TreeNode; points: [number,number][] }[] = [];
   private vc = 0; private ic = 0; private lc = 0;
 
   stats: SceneStats = { branches: 0, leaves: 0, growMs: 0 };
@@ -591,6 +605,7 @@ export class TreeScene {
     });
     if (!gl) throw new Error(t("tree3d.webgl2"));
     this.gl = gl;
+    if (ev.onFailure) this.cv.addEventListener("webglcontextlost", ev.onFailure);
 
     const t0 = performance.now();
     this.growAll();
@@ -623,6 +638,7 @@ export class TreeScene {
     this.dead = true;
     cancelAnimationFrame(this.raf);
     window.removeEventListener("resize", this.onResize);
+    if (this.ev.onFailure) this.cv.removeEventListener("webglcontextlost", this.ev.onFailure);
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
     this.cv.remove();
     this.labelHost.remove();
@@ -644,6 +660,57 @@ export class TreeScene {
   }
 
   getFocus() { return this.focus; }
+
+  get settled() { return this.phase === "idle" && this.batchAnim === "idle"; }
+
+  remember() {
+    if (!this.settled) return;
+    this.ev.cameras?.set(this.focus.id, {
+      yaw:this.camGoal.yaw, pitch:this.camGoal.pitch, dist:this.camGoal.dist, spin:this.cam.spin,
+      page:this.batchPage,basis:this.focusBasis,width:this.W,height:this.H,
+    });
+  }
+
+  pause(value:boolean) {
+    if (value === this.paused) return;
+    this.paused=value;
+    if (value) cancelAnimationFrame(this.raf);
+    else { this.last=performance.now(); this.raf=requestAnimationFrame(this.frame); }
+  }
+
+  // Direct links, view changes and index selections should open already settled.
+  jumpTo(node:TreeNode, child?:TreeNode) {
+    this.pending=null;
+    this.phase="idle";
+    this.applyFocus(node);
+    if(child) this.reveal(child);
+    this.morph=this.morphGoal;
+    this.blurAmt=this.blurGoal;
+    this.snapCam();
+    this.paintNow();
+  }
+
+  paintNow(){
+    cancelAnimationFrame(this.raf);
+    this.last=performance.now();
+    this.frame(this.last);
+  }
+
+  select(node:TreeNode|null) {
+    this.selected=node;
+    if (node) this.reveal(node);
+  }
+
+  reveal(child:TreeNode) {
+    if (this.focus===this.root) return;
+    const page=Math.max(0,Math.floor(orderKids(this.focus.ch).indexOf(child)/this.batchPer));
+    if (page!==this.batchPage || this.batchAnim!=="idle") {
+      this.batchPage=page;
+      this.batchAnim="idle";
+      this.bloom=this.bloomClock=1;
+      this.applyFocus(this.focus,true);
+    }
+  }
 
   /** 镜头立刻落到当前目标。进场动画只该播一次，重建场景时用这个跳过。 */
   private snapCam() {
@@ -2024,7 +2091,9 @@ export class TreeScene {
     }
 
     const speciesAll = orderKids(nd.ch.filter((c) => c.lvl >= 6));
-    const kidsAll = this.kidsOf(nd);
+    const nonSpecies = this.kidsOf(nd);
+    // A partial taxonomy can put species and higher ranks on the same fan.
+    const kidsAll = this.ev.cameras && nonSpecies.length && speciesAll.length ? nd.ch : nonSpecies;
     const speciesBat = rel === 0
       ? batchKids(speciesAll, this.batchPage)
       : { shown: speciesAll.slice(0, FAN_BATCH), ordered: speciesAll, pages: 1, page: 0 };
@@ -2255,6 +2324,7 @@ export class TreeScene {
   }
 
   private applyFocus(nd: TreeNode, keepView = false, exMode: "open" | "retract" | "grow" = "open") {
+    const saved = !keepView ? this.ev.cameras?.get(nd.id) : undefined;
     this.focus = nd;
     this.exCount = 0;
     // 上一次焦点若是宽扇（压过深度），别让它带到这次窄扇上
@@ -2268,7 +2338,7 @@ export class TreeScene {
       this.bloomClock = 1;
     }
     if (nd.id !== this.batchFocusId) {
-      this.batchPage = 0;
+      this.batchPage = saved?.page ?? 0;
       this.batchFocusId = nd.id;
     }
     if (nd === this.root) {
@@ -2278,6 +2348,7 @@ export class TreeScene {
       this.camGoal.tgt = this.sqz(this.OV_TGT);
       this.camGoal.dist = this.ovDist();
       this.camGoal.pitch = 0.11; this.cam.spin = 0.055;
+      if (saved) this.restoreCamera(saved);
       this.setFocusFlags(this.root);
       this.upload();
       return;
@@ -2286,7 +2357,7 @@ export class TreeScene {
        若按当前 cam 重算 basis，枝会跟着微晃的镜头整扇跳一下。 */
     if (!keepView) {
       this.camGoal.pitch = 0.06;
-      this.focusBasis = this.camBasis(this.camGoal.yaw, 0.06);
+      this.focusBasis = saved?.basis ?? this.camBasis(this.camGoal.yaw, 0.06);
     }
     const [RB, UB] = this.focusBasis;
     const g = this.G(nd);
@@ -2336,6 +2407,7 @@ export class TreeScene {
       scl(UB, uMid - uSpan * FAN_LIFT),
     );
     this.cam.spin = 0;
+    if (saved) this.restoreCamera(saved);
     this.setFocusFlags(nd);
     this.upload();
     if (import.meta.env.DEV) {
@@ -2350,10 +2422,23 @@ export class TreeScene {
     }
   }
 
+  private restoreCamera(saved:AtlasCamera) {
+    this.camGoal.yaw=saved.yaw;
+    this.camGoal.pitch=saved.pitch;
+    this.cam.spin=saved.spin;
+    if (saved.width===this.W && saved.height===this.H) this.camGoal.dist=saved.dist;
+  }
+
   private turnBatch(delta: number) {
     if (this.batchAnim !== "idle" || this.phase !== "idle") return;
     const next = this.batchPage + delta;
     if (next < 0 || next >= this.batchPages) return;
+    this.ev.onDrag?.();
+    if (this.ev.reduce) {
+      this.batchPage=next;
+      this.applyFocus(this.focus,true);
+      return;
+    }
     this.pendingPage = next;
     this.batchAnim = "out";
     this.bloomClock = 0;
@@ -2379,7 +2464,9 @@ export class TreeScene {
 
   private bindInput() {
     const cv = this.cv;
+    let startX=0, startY=0;
     cv.addEventListener("pointerdown", (e) => {
+      startX=e.clientX;startY=e.clientY;
       this.cam.drag = true; this.cam.px = e.clientX; this.cam.py = e.clientY;
       this.cam.moved = false;
       try { cv.setPointerCapture(e.pointerId); } catch { /* 某些浏览器会拒绝 */ }
@@ -2388,13 +2475,26 @@ export class TreeScene {
       if (!this.cam.drag) return;
       const dx = e.clientX - this.cam.px, dy = e.clientY - this.cam.py;
       this.cam.px = e.clientX; this.cam.py = e.clientY;
-      if (Math.abs(dx) + Math.abs(dy) > 3) this.cam.moved = true;
+      if (!this.cam.moved && Math.hypot(e.clientX-startX,e.clientY-startY)>4) {
+        this.cam.moved = true;
+        this.ev.onDrag?.();
+      }
       this.camGoal.yaw -= dx * 0.005;
       this.camGoal.pitch = Math.max(-0.42, Math.min(0.95, this.camGoal.pitch + dy * 0.004));
       this.cam.spin = 0;
     });
-    cv.addEventListener("pointerup", () => {
+    cv.addEventListener("pointerup", (e) => {
+      if (!this.cam.drag) return;
       this.cam.drag = false;
+      if (!this.cam.moved && this.ev.cameras && this.settled) {
+        const rect=cv.getBoundingClientRect();
+        let best=12, node:TreeNode|undefined;
+        for(const hit of this.hits) for(const [x,y] of hit.points){
+          const distance=Math.hypot(e.clientX-rect.left-x,e.clientY-rect.top-y);
+          if(distance<best){best=distance;node=hit.node}
+        }
+        if(node){ this.ev.onPick(node,!!node.ch.length); return; }
+      }
       if (!this.cam.moved) this.ev.onBlank();
     });
     cv.addEventListener("pointercancel", () => { this.cam.drag = false; });
@@ -2443,6 +2543,9 @@ export class TreeScene {
         if (this.batchAnim !== "idle") return;
         const n = (b as HTMLButtonElement & { _n?: TreeNode })._n;
         if (!n) return;
+        if (n.got && this.ev.onTrace && ev.target===b.children[1]) {
+          this.ev.onTrace(n);return;
+        }
         this.ev.onPick(n, this.kidsOf(n).length > 0 || n.ch.length > 0);
       });
       this.labelHost.appendChild(b);
@@ -2459,8 +2562,9 @@ export class TreeScene {
   }
 
   private updateLabels(VP: Float32Array) {
+    this.hits.length=0;
     const isLeafParent = this.focus.ch.length > 0 && this.focus.ch.every((c) => c.lvl >= 6);
-    const rawKids = this.focus === this.root
+    const rawKids = this.ev.cameras ? this.focus.ch : this.focus === this.root
       ? this.kidsOf(this.focus)
       : isLeafParent
         ? this.focus.ch.filter((c) => c.lvl >= 6)
@@ -2469,7 +2573,7 @@ export class TreeScene {
        另一批，标签就挂到别人的枝上去了。 */
     const shownKids = this.focus === this.root
       ? rawKids
-      : this.pickKids(rawKids, 0).shown;
+      : isLeafParent ? batchKids(rawKids, this.batchPage).shown : this.pickKids(rawKids, 0).shown;
     /* ⚠ 这里曾按「点亮」筛掉未收集子级的标签（几十个空目人人一个 pill 读不
        了）。09-07 一并撤掉：既然展开态不按收集褪色，点亮就不再是取舍依据，
        未收集的目一样是能点进去的真实类群，藏了标签反而没法往下走。冷启动那
@@ -2516,7 +2620,21 @@ export class TreeScene {
         from[2] + (to[2] - from[2]) * k,
       ];
       const s = this.project(p, VP);
-      if (!s || s[0] < -160 || s[0] > this.W + 160 || s[1] < -80 || s[1] > this.H + 80) {
+      if(this.ev.cameras){
+        el.toggleAttribute("data-selected",nd===this.selected);
+        el.style.setProperty("--leaf",lineage(nd).swatch);
+        const points:[number,number][]=[];
+        if(s) points.push([s[0],s[1]]);
+        if(this.focus!==this.root && g.fbase && g.fp){
+          for(let j=1;j<=14;j++){
+            const q=isLeaf ? add(g.fbase,scl(sub(g.fp,g.fbase),j/15)) : this.bzAt(nd,j/15);
+            const pt=this.project(q,VP);
+            if(pt) points.push(pt);
+          }
+        }
+        this.hits.push({node:nd,points});
+      }
+      if (!s || (nd!==this.selected && (s[0] < -160 || s[0] > this.W + 160 || s[1] < -80 || s[1] > this.H + 80))) {
         if (el.style.display !== "none") el.style.display = "none";
         continue;
       }
@@ -2655,7 +2773,9 @@ export class TreeScene {
       const pill = el.children[0] as HTMLElement, sub = el.children[1] as HTMLElement;
       const name = labelOf(nd);
       if (pill.textContent !== name) pill.textContent = name;
-      const s2 = nd.got > 0 ? t("tree3d.gotCount", { count: nd.got }) : nd.lvl >= 6 ? nd.la : "";
+      const s2 = this.ev.cameras ? (nd.got ? String(nd.got) : "") :
+        nd.got > 0 ? t("tree3d.gotCount", { count: nd.got }) : nd.lvl >= 6 ? nd.la : "";
+      if(this.ev.cameras && nd.got) sub.title=t("tree3d.statGot",{count:nd.got});
       if (sub.textContent !== s2) sub.textContent = s2;
     }
     const wOf = (el: HTMLButtonElement, key: string) => {
@@ -2680,10 +2800,12 @@ export class TreeScene {
       // 按实际半宽夹回画面。旧规则是贴边就降级，短名字明明放得下也被拒
       const hw = w / 2 + 6;
       const x = Math.max(hw, Math.min(this.W - hw, it.s[0]));
-      const y0 = Math.max(30, Math.min(this.H - 30, it.s[1]));
+      const top=this.ev.cameras ? 96 : 30;
+      const bottom=this.H-(this.ev.cameras ? (this.selected || this.batchPages>1 ? 123 : 75) : 30);
+      const y0 = Math.max(top, Math.min(bottom, it.s[1]));
       let y = y0;
-      for (const d of LAB_OFFS) {
-        const yd = Math.max(30, Math.min(this.H - 30, y0 + d));
+      for (const d of this.ev.cameras ? ATLAS_OFFS : LAB_OFFS) {
+        const yd = Math.max(top, Math.min(bottom, y0 + d));
         if (!hit(x, yd, w)) { y = yd; break; }
       }
       placed.push({ x, y, w });
@@ -2699,6 +2821,17 @@ export class TreeScene {
     this.budSlots.length = 0;
     this.pinPage(this.budBtn, false, "");
     this.pinPage(this.prevBtn, false, "");
+    if(this.ev.cameras){
+      const pages=this.focus!==this.root && this.batchPages>1 && !this.selected && this.settled;
+      this.ftitle.hidden=!pages;
+      if(pages){
+        this.ftitle.style.opacity="1";
+        this.ftitleMeta.textContent=(this.batchPage+1)+" / "+this.batchPages;
+        this.pinPage(this.budBtn,this.batchPage<this.batchPages-1,t("tree3d.budNext",{count:Math.max(0,this.batchTotal-(this.batchPage+1)*this.batchPer)}));
+        this.pinPage(this.prevBtn,this.batchPage>0,t("tree3d.budPrev",{count:this.batchPage*this.batchPer}));
+      }
+      return;
+    }
 
     // 焦点自身标题：钉在柄的下端。概要卡开着时让位（卡里已有同样的名字）
     if (this.focus !== this.root && this.morph > 0.3 && !this.cardOpen) {
@@ -2876,7 +3009,7 @@ export class TreeScene {
     }
     this.blurAmt += (this.blurGoal - this.blurAmt) * Math.min(1, dt * 4.5);
 
-    if (this.cam.spin) this.camGoal.yaw += this.cam.spin * dt;
+    if (this.cam.spin && !this.ev.reduce && !this.selected) this.camGoal.yaw += this.cam.spin * dt;
     const k = Math.min(1, dt * 4.2);
     this.cam.yaw += (this.camGoal.yaw - this.cam.yaw) * k;
     this.cam.pitch += (this.camGoal.pitch - this.cam.pitch) * k;
@@ -2886,7 +3019,7 @@ export class TreeScene {
     /* 展开态的呼吸式视差摆动。立体感一半来自运动视差 ——
        静止的透视图看着仍像平面图。幅度小到不影响点击。 */
     this.swayK += ((this.focus !== this.root && !this.cam.drag ? 1 : 0) - this.swayK) * Math.min(1, dt * 1.6);
-    this.swayT += dt;
+    if (!this.ev.reduce) this.swayT += dt;
     const swY = Math.sin(this.swayT * 0.314) * 0.052 * this.swayK;
     const swP = Math.sin(this.swayT * 0.221 + 1.1) * 0.026 * this.swayK;
 
@@ -2953,6 +3086,6 @@ export class TreeScene {
     );
 
     this.updateLabels(VP);
-    if (!this.poster) this.raf = requestAnimationFrame(this.frame);
+    if (!this.poster && !this.paused) this.raf = requestAnimationFrame(this.frame);
   };
 }

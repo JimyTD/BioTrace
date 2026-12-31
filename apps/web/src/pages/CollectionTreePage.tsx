@@ -46,6 +46,7 @@ function sameTreeEntries(a: TreeCollectible[], b: TreeCollectible[]) {
       left.taxonKey !== right.taxonKey ||
       left.commonName !== right.commonName ||
       left.scientificName !== right.scientificName ||
+      left.coverObservationId !== right.coverObservationId ||
       left.coverDisplayUrl !== right.coverDisplayUrl
     )
       return false;
@@ -168,6 +169,7 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
         <Suspense fallback={boot}>
           <LivingTree
             {...view}
+            userId={userId}
             initialEntry={origin && !origin.indexed && origin.focusId === focusId ? origin.entry : undefined}
             entries={entries}
             onLeave={leave}

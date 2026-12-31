@@ -1,5 +1,6 @@
 import { t, formatRank } from "@biotrace/messages";
-import { RANKS, chainOf, orderKids, type TreeNode } from "../treeModel";
+import { RANKS, chainOf, orderKids, type SpeciesTree, type TreeCollectible, type TreeNode } from "../treeModel";
+import type { AtlasCamera } from "../TreeScene";
 const order = new WeakMap<TreeNode, TreeNode[]>();
 export function children(n: TreeNode) {
   if (!order.has(n)) order.set(n, orderKids(n.ch));
@@ -43,4 +44,38 @@ export function tourPath(start: TreeNode) {
   const end = candidates.reduce((a, b) => (priority(a) >= priority(b) ? a : b));
   const path = chainOf(end);
   return path.slice(path.indexOf(start) + 1);
+}
+
+export type Route = { path: TreeNode[]; item?: TreeCollectible };
+export type TreeSession = ReturnType<typeof treeSession>;
+
+// Navigation is shared. Camera coordinates and paging belong to each drawing.
+export function treeSession(tree: SpeciesTree) {
+  const recent: TreeCollectible[] = [];
+  function route(start: TreeNode): Route {
+    const photos: { node: TreeNode; item: TreeCollectible }[] = [];
+    const visit = (node: TreeNode) => {
+      if (!node.got) return;
+      for (const item of node.own) if (item.coverDisplayUrl) photos.push({ node, item });
+      for (const child of node.ch) visit(child);
+    };
+    visit(start);
+    if (!photos.length) return { path: tourPath(start) };
+    // If all photos here have played, let the least recently seen one return first.
+    const fresh = photos.filter((p) => !recent.includes(p.item));
+    const { node, item } = fresh.length
+      ? fresh[Math.floor(Math.random() * fresh.length)]
+      : photos.reduce((a, b) => (recent.indexOf(a.item) < recent.indexOf(b.item) ? a : b));
+    if (recent.includes(item)) recent.splice(recent.indexOf(item), 1);
+    recent.push(item);
+    if (recent.length > 5) recent.shift();
+    const path = chainOf(node);
+    return { item, path: path.slice(path.indexOf(start) + 1) };
+  }
+  return {
+    painting: new Map<string, { angle: number; pitch: number }>(),
+    atlas: new Map<string, AtlasCamera>(),
+    pick: footprintPicker(tree.byId.values()),
+    route,
+  };
 }

@@ -10,6 +10,18 @@
   --lt-chip: color-mix(in srgb, var(--lt-paper) 89%, transparent);
   --lt-round: var(--fa-card-radius);
   --lt-selected: #183f43;
+  --lt-switch-paper: #fffff6ad;
+  --lt-switch-stroke: #16393830;
+  --lt-switch-radius: 999px;
+  --lt-switch-shadow: 0 1px 5px #0c26231a;
+  --lt-atlas-field: #eef2f6;
+  --lt-atlas-foot: linear-gradient(transparent, #eef2f6ee 78%);
+  --lt-tour-fade: linear-gradient(transparent, #0b243278 65%, #0b243288);
+  --lt-tour-title: 600 29px/1.3 var(--lt-serif);
+  --lt-tour-ink: #152f34;
+  --lt-tour-halo: 0 1px 5px #fff, 0 1px 16px #fff;
+  --lt-atlas-halo: 0 2px 6px #31465116;
+  --lt-trace-halo: 0 0 5px var(--lt-flare);
   --lt-canvas-ink: #19373e;
   --lt-rim: #fff6d9;
   --lt-label: #fffaf0;
