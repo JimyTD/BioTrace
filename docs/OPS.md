@@ -197,7 +197,7 @@ sudo chown -R www-data:www-data /var/www/biotrace
 
 ### 4.6 配置 Nginx（IP + HTTP）
 
-图鉴路由与主题图片目录同名。HTTP 和 HTTPS 站点都需要下面的精确匹配规则，避免直接打开或刷新图鉴时落入目录索引。首次配置和该片段更新时，从服务器已拉取的版本安装，检查配置通过后再重载。
+图鉴、地图、我的、旅途、开包和观察的路由与主题图片目录同名。HTTP 和 HTTPS 站点都需要下面的精确匹配规则，避免直接打开或刷新页面时落入目录索引。首次配置和该片段更新时，从服务器已拉取的版本安装，检查配置通过后再重载。验收时同时检查有、无尾斜杠的根路径和目录下的实际资源。
 
 ```bash
 sudo install -m 0644 /opt/biotrace/deploy/collection-routes.nginx.conf /etc/nginx/snippets/biotrace-collection.conf
