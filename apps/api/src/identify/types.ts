@@ -12,7 +12,7 @@ export type TaxonomyRank = (typeof TAXONOMY_RANKS)[number];
 
 // Keep the legacy seven-rank traversal intact. Only these additional keys may
 // come from vision. In particular, "bt" is reserved for server-side resolution.
-const EXTRA_RANKS = [
+export const EXTRA_RANKS = [
   "domain", "realm", "subkingdom", "subphylum", "infraphylum", "parvphylum",
   "megaclass", "gigaclass", "superclass", "subclass", "infraclass", "subterclass",
   "superorder", "suborder", "infraorder", "parvorder", "nanorder",

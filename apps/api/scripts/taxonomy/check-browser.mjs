@@ -146,6 +146,32 @@ try {
      assert.ok(labels.some(s=>s?.includes("狼") && s.includes("UR")));
      assert.ok(labels.some(s=>s?.includes("家犬") && s.includes("N")));
      console.log("OK signed-in collection, two legacy links, map markers",theme);
+     if(released) {
+       const raw=JSON.stringify({kingdom:"Animalia"});
+       const scientificName="Dunckerocampus dactyliophorus";
+       const fish=await resolveLocal({scientificName,finestReliableRank:"species",taxonomyJson:raw,domesticated:false});
+       assert.equal(fish.taxon.name,scientificName);
+       await db.insert(observations).values({id:theme+"fish",userId:theme,tripId:theme,status:"settled",
+         createdAt:now,updatedAt:now,settledAt:now,displayPath:"fish.jpg",scientificName,taxonomyJson:raw,
+         acceptedTaxonomyJson:JSON.stringify(fish.accepted),finestReliableRank:"species",domesticated:false,
+         taxonKey:fish.taxon.taxonId,settleTier:"full",rarity:fish.grade});
+       await page.goto(origin+"/observations/"+theme+"fish");
+       const chain=page.locator(".detail-page .taxonomy-chain");
+       await chain.waitFor();
+       const ranks=await chain.locator(".tax-rank").allTextContents();
+       assert.deepEqual(ranks,["域","界","门","亚门","下门","小门","巨纲","总纲","纲","目","科","亚科","属","种"]);
+       for(const [label,name] of [["小门","Osteichthyes"],["巨纲","Actinopterygii"]]){
+         const row=chain.locator("li").filter({hasText:name});
+         assert.equal(await row.locator(".tax-rank").innerText(),label);
+         assert.equal(await row.locator(".tax-rank").evaluate(el=>{
+           const text=document.createRange();
+           text.selectNodeContents(el);
+           return text.getClientRects().length;
+         }),1);
+       }
+       await chain.screenshot({path:join(shots,theme+"-fish-ranks.png")});
+       console.log("OK fish rank labels",theme,ranks.join(" / "));
+     }
    }
    if(closeout) {
      await page.goto(origin+"/me/about");

@@ -2,7 +2,7 @@
 from collections import Counter
 from contextlib import closing
 from pathlib import Path
-import json, os, sqlite3
+import json, os, sqlite3, subprocess
 from branch_batch import records, write, key
 from branch_grades import parse, allowed, LEVEL
 from closeout import verify
@@ -174,6 +174,8 @@ def audit_scope(db,scope):
 def build():
     require(not OUT.exists(),'Use a new edition')
     scope,old,pins=sources()
+    subprocess.run(['node','--import','tsx','scripts/taxonomy/check-ranks.mjs',
+                    str(RC/'catalogue/catalogue.sqlite')],cwd=Path(__file__).resolve().parents[2],check=True)
     stage=OUT.with_name(OUT.name+f'-{os.getpid()}.building')
     a,b=stage/'catalogue',stage/'scores'
     a.mkdir(parents=True);b.mkdir()

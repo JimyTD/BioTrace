@@ -29,6 +29,23 @@ const obs = {
 };
 const entry = { id: "card", taxonKey: id(4), scientificName: obs.scientificName, taxonomy: { bt }, rarity: "UR" };
 
+test("rank titles stay Chinese even when the scientific name has no Chinese equivalent", () => {
+  const fish = node(22, "gigaclass", "Actinopterygii", "Actinopterygii");
+  const rows = taxonomyRows(null, { ...fish, lineage: [
+    node(21, "parvphylum", "Osteichthyes", "Osteichthyes"), fish,
+  ] });
+  assert.deepEqual(rows.map(row => [taxonRankLabel(row.rank), row.primary]), [
+    ["小门", "Osteichthyes"], ["巨纲", "Actinopterygii"],
+  ]);
+  for (const [rank, label] of Object.entries({
+    epifamily: "领科", infratribe: "下族", megaclass: "高纲", nanorder: "微目",
+    other: "其他阶元", realm: "病毒域", subterclass: "小纲",
+    "section botany": "组", "subsection_botany": "亚组",
+    "section zoology": "派", "Subsection-Zoology": "亚派",
+    " GIGA_CLASS ": "巨纲", 部: "门", 亚科: "亚科", future_rank: "未知",
+  })) assert.equal(taxonRankLabel(rank), label, rank);
+});
+
 test("accepted names, full lineage and old seven-rank records", () => {
   const names = observationDisplay(obs);
   assert.equal(names.title, indica.displayName);

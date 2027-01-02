@@ -1,4 +1,4 @@
-import { formatRank, hasMessage, t } from "@biotrace/messages";
+import { formatRank } from "@biotrace/messages";
 import { acceptedScientificIfDifferent, isCatalogId, type CatalogTaxon, type CollectionTaxonomy, type Observation } from "./api";
 
 export type NamedTaxon = {
@@ -16,11 +16,9 @@ export function taxonText(value: string | null | undefined): string | null {
   return text && !isCatalogId(text) ? text : null;
 }
 
-/** 新阶元可以先登记术语，旧七级和别名仍由 formatRank 处理。 */
+/** 详情、图鉴、地图、后台和树对阶元使用同一份术语。 */
 export function taxonRankLabel(rank?: string | null) {
-  const value = taxonText(rank);
-  const key = `rank.${value?.toLowerCase().replace(/[\s_-]+/g, "")}`;
-  return hasMessage(key) ? t(key) : formatRank(value);
+  return formatRank(taxonText(rank));
 }
 
 export function taxonDisplay(source: NamedTaxon) {

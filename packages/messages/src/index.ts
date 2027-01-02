@@ -68,53 +68,19 @@ export function hasMessage(key: string): key is MessageKey {
   return key in catalogs.zh;
 }
 
-/** 将 API 的 finest_reliable_rank（family/genus…）格式化为界面用语。 */
+/** 识图、名录和树共用阶元名称。分类节点的学名不走此函数。 */
 export function formatRank(rank: string | null | undefined, locale: Locale = defaultLocale): string {
   if (!rank || !rank.trim()) return t("common.unknown", undefined, locale);
   const raw = rank.trim();
   const key = raw.toLowerCase().replace(/[\s_-]+/g, "");
-
-  const aliases: Record<string, MessageKey> = {
-    kingdom: "rank.kingdom",
-    phylum: "rank.phylum",
-    class: "rank.class",
-    order: "rank.order",
-    family: "rank.family",
-    genus: "rank.genus",
-    species: "rank.species",
-    subspecies: "rank.subspecies",
-    superfamily: "rank.superfamily",
-    subfamily: "rank.subfamily",
-    tribe: "rank.tribe",
-    infraorder: "rank.infraorder",
-    suborder: "rank.suborder",
-    superclass: "rank.superclass",
-    subclass: "rank.subclass",
-    division: "rank.division",
-    domain: "rank.domain",
-    // 中文直出
-    界: "rank.kingdom",
-    门: "rank.phylum",
-    纲: "rank.class",
-    目: "rank.order",
-    科: "rank.family",
-    属: "rank.genus",
-    种: "rank.species",
-    亚种: "rank.subspecies",
-    总科: "rank.superfamily",
-    亚科: "rank.subfamily",
-    族: "rank.tribe",
-    下目: "rank.infraorder",
-    亚目: "rank.suborder",
-    总纲: "rank.superclass",
-    亚纲: "rank.subclass",
-    部: "rank.division",
-    域: "rank.domain",
-  };
-
-  const msgKey = aliases[key] ?? aliases[raw];
-  if (msgKey) return t(msgKey, undefined, locale);
-  return raw;
+  // 名录把植物的组与动物的派都记作 section，以限定词区分。
+  if (key === "sectionbotany") return t("rank.section", undefined, locale);
+  if (key === "subsectionbotany") return t("rank.subsection", undefined, locale);
+  const msgKey = `rank.${key}`;
+  if (hasMessage(msgKey)) return t(msgKey, undefined, locale);
+  if (raw === "部") return t("rank.division", undefined, locale);
+  if (/^\p{Script=Han}+$/u.test(raw)) return raw;
+  return t("common.unknown", undefined, locale);
 }
 
 export const locales = Object.keys(catalogs) as Locale[];
