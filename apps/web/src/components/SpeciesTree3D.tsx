@@ -9,7 +9,7 @@
  * 走 React 会每帧触发 reconcile。TreeScene 直接操作 DOM 池。
  * 概要卡则用 React —— 它不是每帧更新的。
  */
-import { formatRank, t } from "@biotrace/messages";
+import { t } from "@biotrace/messages";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TreeScene } from "../tree/TreeScene";
 import {
@@ -17,7 +17,10 @@ import {
   type TreeCollectible,
   type TreeCollectibleInput,
   type TreeNode,
-  RANKS,
+  isTreeLeaf,
+  rankLabel,
+  recordName,
+  resolveTreeNode,
   buildSpeciesTree,
   chainOf,
   collectEntries,
@@ -25,11 +28,6 @@ import {
 } from "../tree/treeModel";
 import { kingdomHex, kvis } from "../tree/geom";
 import "./SpeciesTree3D.css";
-
-function rankName(lvl: number) {
-  const key = RANKS[lvl];
-  return key ? formatRank(key) : "";
-}
 
 export type SpeciesTree3DProps = {
   entries: TreeCollectibleInput[];
@@ -121,7 +119,7 @@ export default function SpeciesTree3D({
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene || !tree) return;
-    const target = focusId ? tree.byId.get(focusId) : tree.root;
+    const target = resolveTreeNode(tree, focusId);
     if (target && target !== scene.getFocus()) scene.goTo(target);
   }, [focusId, tree]);
 
@@ -218,20 +216,20 @@ function NodeCard({
      GBIF 里同一个父节点下的子级 rank 可以不统一：
      Chordata 的 62 个子级是 16 纲 + 46 目（鱼类没有纲那一级，
      目直接挂在门下）。写死成 "62 纲" 就是在说谎。
-     所以按子级实际的 lvl 分组统计。全骨架里 4% 的节点会走到多组分支。
+     所以按子级实际的 rank 分组统计。全骨架里 4% 的节点会走到多组分支。
      filler 子级不算：它们只是装饰，说"12 个属"也是谎话。 */
-  const groups = new Map<number, number>();
+  const groups = new Map<string, number>();
   for (const c of node.ch) {
     if (c.src === "filler") continue;
-    groups.set(c.lvl, (groups.get(c.lvl) ?? 0) + 1);
+    groups.set(c.rank, (groups.get(c.rank) ?? 0) + 1);
   }
   const meta: string[] = [];
   if (term) meta.push(t("tree3d.noFurtherRank"));
   else if (groups.size > 0) {
     /* sealed（病毒）也显示真规模：规模是真数据，「不可收录」另有按钮说，
        两者不冲突（设计方案 2.5）。 */
-    for (const [lvl, n] of [...groups].sort((a, b) => a[0] - b[0])) {
-      meta.push(t("tree3d.childGroup", { count: n, rank: rankName(lvl) }));
+    for (const [rank, n] of groups) {
+      meta.push(t("tree3d.childGroup", { count: n, rank: rankLabel(rank) }));
     }
   } else meta.push(t("tree3d.noChildren"));
 
@@ -243,7 +241,7 @@ function NodeCard({
       <div className="tree3d-card-b">
         <div className="tree3d-card-h">
           <b>{labelOf(node)}</b>
-          <span className="rank">{rankName(node.lvl)}</span>
+          <span className="rank">{rankLabel(node.rank)}</span>
           <i>{node.la}</i>
         </div>
         <div className="tree3d-card-m">
@@ -265,7 +263,7 @@ function NodeCard({
       ) : (
         <button type="button" className="tree3d-card-go off" disabled>
           {t("tree3d.noFootprint")}
-          <em>{node.lvl >= 6 ? t("tree3d.notCollectedSpecies") : t("tree3d.notCollectedBranch")}</em>
+          <em>{isTreeLeaf(node) ? t("tree3d.notCollectedSpecies") : t("tree3d.notCollectedBranch")}</em>
         </button>
       )}
       <button type="button" className="tree3d-card-x" onClick={onClose}>
@@ -303,7 +301,7 @@ function TreeDetail({
         <div className="path">{chain.map((n) => labelOf(n)).join(" › ")}</div>
         <h2>
           {labelOf(node)}
-          <span className="rank">{rankName(node.lvl)}</span>
+          <span className="rank">{rankLabel(node.rank)}</span>
         </h2>
         <p className="la">{node.la}</p>
         <p className="sum">
@@ -313,11 +311,11 @@ function TreeDetail({
       </header>
       <div className="grid">
         {entries.map((e) => (
-          <button type="button" key={e.id} className="cell" onClick={() => onOpenEntry(e)}>
+          <button type="button" key={e.track + e.id} className="cell" onClick={() => onOpenEntry(e)}>
             <div className="art">
               {e.coverDisplayUrl ? <img src={e.coverDisplayUrl} alt="" loading="lazy" /> : null}
             </div>
-            <span className="nm">{e.commonName || e.scientificName || t("tree3d.unnamed")}</span>
+            <span className="nm">{recordName(e)}</span>
             {e.track === "pet" ? (
               <span className="list-tag list-tag-domesticated">{t("listTag.domesticated")}</span>
             ) : null}

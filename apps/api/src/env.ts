@@ -36,7 +36,6 @@ function parseCorsOrigins(): string[] {
     .filter(Boolean);
 }
 
-const RARITY_MODEL_CHAIN_DEFAULT = ["glm-5.2", "kimi-k3", "glm-5.3"];
 const IDENTIFY_VL_CHAIN_DEFAULT = ["glm-5v-turbo", "kimi-k2.6", "hy-vision-2.0-instruct"];
 
 function parseModelChain(raw: string | undefined, fallback: string[]): string[] {
@@ -76,29 +75,14 @@ export const env = {
   zhipuApiKey: process.env.ZHIPU_API_KEY?.trim() || "",
   zhipuVlModel: process.env.ZHIPU_VL_MODEL?.trim() || "glm-4v-flash",
   zhipuBaseUrl: process.env.ZHIPU_BASE_URL?.trim() || "https://open.bigmodel.cn/api/paas/v4",
-  /** TokenHub 在线推理（稀有度量表 + 识图回退 + 标定脚本）。Coding Plan / Token Plan 的套餐 Key 不能用于脚本。 */
+  /** TokenHub 在线推理（识图回退）。Coding Plan / Token Plan 的套餐 Key 不能用于脚本。 */
   tokenhubApiKey: process.env.TOKENHUB_API_KEY?.trim() || "",
   tokenhubBaseUrl: process.env.TOKENHUB_BASE_URL?.trim() || "https://tokenhub.tencentmaas.com/v1",
-  /**
-   * 稀有度量表的模型优先级链（TokenHub 单 key，只换模型名）。
-   * 能关思考的在前（5.2 / kimi-k3），始终思考的 5.3 垫底。glm-5.1 已于 2026-11 下线。
-   * 按序试，某档配额耗尽/鉴权失败就打冷却降到下一档；生效模型名会写进缓存供事后查证。
-   */
-  rarityTextModels: parseModelChain(process.env.RARITY_TEXT_MODELS, RARITY_MODEL_CHAIN_DEFAULT),
   /**
    * 识图回退视觉链（同一把 TokenHub Key，只换模型名）。
    * Gemini 日额耗尽后按序试；免费额度用尽就降下一档，不开后付费。
    */
   identifyVlModels: parseModelChain(process.env.IDENTIFY_VL_MODELS, IDENTIFY_VL_CHAIN_DEFAULT),
-  /** 每物种采样次数。一次采样 = 3 批调用。 */
-  raritySamples: Number(process.env.RARITY_SAMPLES ?? 1),
-  /** 得分离档位界不超过这个距离就补采样到 rarityEdgeSamples，别让一道噪声题决定档位。 */
-  rarityEdgeMargin: Number(process.env.RARITY_EDGE_MARGIN ?? 0.2),
-  rarityEdgeSamples: Number(process.env.RARITY_EDGE_SAMPLES ?? 3),
-  /** 量表题只要判断不要推理链；开 thinking 在免费档极易撞限流。 */
-  rarityThinking: (process.env.RARITY_THINKING ?? "").trim() === "1",
-  /** 同一物种相邻两批之间的间隔，避开免费档约 1 req/s 的限制。 */
-  rarityCallDelayMs: Number(process.env.RARITY_CALL_DELAY_MS ?? 1200),
   displayMaxEdge: Number(process.env.DISPLAY_MAX_EDGE ?? 1600),
   /** 单张上传原图上限（字节）；相册默认传原图，防止极端文件打爆磁盘。 */
   uploadMaxBytes: Number(process.env.UPLOAD_MAX_BYTES ?? 25 * 1024 * 1024),

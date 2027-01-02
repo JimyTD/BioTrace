@@ -1,0 +1,19 @@
+[
+  {
+    "id": "bt_7b8cfb8cc447e1b5d4f7e0ed",
+    "name": "Bubalus",
+    "rank": "genus",
+    "labels": [
+      "水牛属（驯化型）"
+    ]
+  },
+  {
+    "id": "bt_edc4fc2074b5517104b17042",
+    "name": "Bubalus bubalis",
+    "rank": "species",
+    "labels": [
+      "家水牛",
+      "家养水牛"
+    ]
+  }
+]

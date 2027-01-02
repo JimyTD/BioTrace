@@ -70,7 +70,7 @@ export default function CollectionPetsPage() {
           <div className="field-only pet-summary">
             <MeRowIcon name="pets" />
             <strong>{t("listTag.domesticated")}</strong>
-            <span>{t("collection.speciesCount", { count: entries.length })}</span>
+            <span>{t(entries.some(entry => entry.taxonomy?.bt) ? "tree3d.gotCount" : "collection.speciesCount", { count: entries.length })}</span>
             {entries.every(entry => entry.sightingCount != null) && (
               <span>· {t("collection.petsSightingCount", { count: entries.reduce((sum, entry) => sum + (entry.sightingCount ?? 0), 0) })}</span>
             )}

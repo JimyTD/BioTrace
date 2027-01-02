@@ -10,12 +10,51 @@ export const TAXONOMY_RANKS = [
 
 export type TaxonomyRank = (typeof TAXONOMY_RANKS)[number];
 
+// Keep the legacy seven-rank traversal intact. Only these additional keys may
+// come from vision. In particular, "bt" is reserved for server-side resolution.
+const EXTRA_RANKS = [
+  "domain", "realm", "subkingdom", "subphylum", "infraphylum", "parvphylum",
+  "megaclass", "gigaclass", "superclass", "subclass", "infraclass", "subterclass",
+  "superorder", "suborder", "infraorder", "parvorder", "nanorder",
+  "section zoology", "subsection zoology", "superfamily", "epifamily", "subfamily",
+  "supertribe", "tribe", "subtribe", "infratribe", "subgenus", "section botany",
+  "subsection botany", "series", "subseries", "subspecies", "variety", "subvariety",
+  "form", "subform",
+] as const;
+type VisionRank = TaxonomyRank | (typeof EXTRA_RANKS)[number];
+const visionRanks = new Map<string, VisionRank>([
+  ...[...TAXONOMY_RANKS, ...EXTRA_RANKS].map(rank => [rank.replace(" ", ""), rank] as const),
+  ["界", "kingdom"], ["门", "phylum"], ["纲", "class"], ["目", "order"], ["亚目", "suborder"],
+  ["总科", "superfamily"], ["科", "family"], ["亚科", "subfamily"], ["族", "tribe"],
+  ["亚族", "subtribe"], ["属", "genus"], ["亚属", "subgenus"], ["种", "species"],
+  ["亚种", "subspecies"], ["变种", "variety"], ["变型", "form"],
+  ["ssp", "subspecies"], ["subsp", "subspecies"], ["var", "variety"], ["f", "form"],
+]);
+
+function visionRank(key: unknown) {
+  return typeof key === "string" ? visionRanks.get(key.toLowerCase().replace(/[\s_.-]+/g, "")) : undefined;
+}
+
 export type TaxonomyName = {
   name_la: string | null;
   name_zh: string | null;
 };
 
-export type Taxonomy = Record<TaxonomyRank, TaxonomyName>;
+export type Taxonomy = Record<TaxonomyRank, TaxonomyName> &
+  Partial<Record<(typeof EXTRA_RANKS)[number], TaxonomyName>>;
+
+type VisionName = {
+  name_la?: string | null;
+  name_zh?: string | null;
+  la?: string | null;
+  zh?: string | null;
+  name?: string;
+  scientific_name?: string;
+  common_name_zh?: string;
+  authority?: string;
+};
+type VisionAlternative = string | (VisionName & { rank?: string });
+type VisionLineage = VisionName & { rank: string };
 
 export const SUBJECT_KINDS = [
   "living_organism",
@@ -40,6 +79,10 @@ export type IdentifyResult = {
   common_name_zh: string;
   scientific_name: string;
   taxonomy: Taxonomy;
+  /** Ordered evidence for the local resolver, including repeated ranks. */
+  lineage?: readonly VisionLineage[];
+  authority?: string;
+  alternatives?: readonly VisionAlternative[];
   confidence_0_to_1: number;
   finest_reliable_rank: string;
   /** 物种名片：1 句最鲜明的辨识特征，不承担照片鉴定依据。 */
@@ -120,27 +163,82 @@ export function emptyTaxonomy(): Taxonomy {
   };
 }
 
-/** Normalize legacy string ranks + new {name_la,name_zh} objects. */
-export function normalizeTaxonomy(raw: unknown): Taxonomy {
-  const base = emptyTaxonomy();
-  if (!raw || typeof raw !== "object") return base;
+/** Copy only name fields, never a model-supplied ID, grade or arbitrary subtree. */
+function visionName(raw: unknown): VisionName | undefined {
+  if (typeof raw === "string") return raw.trim() ? { name_la: raw } : undefined;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
   const obj = raw as Record<string, unknown>;
-  for (const rank of TAXONOMY_RANKS) {
-    const v = obj[rank];
-    if (v == null) continue;
-    if (typeof v === "string") {
-      base[rank] = { name_la: v || null, name_zh: null };
-    } else if (typeof v === "object") {
-      const o = v as { name_la?: unknown; name_zh?: unknown; la?: unknown; zh?: unknown };
-      const la = o.name_la ?? o.la;
-      const zh = o.name_zh ?? o.zh;
-      base[rank] = {
-        name_la: typeof la === "string" && la.trim() ? la.trim() : null,
-        name_zh: typeof zh === "string" && zh.trim() ? zh.trim() : null,
-      };
+  const name: VisionName = {};
+  for (const key of ["name_la", "name_zh", "la", "zh", "name", "scientific_name", "common_name_zh"] as const) {
+    const value = obj[key];
+    if (typeof value === "string" && value.trim()) name[key] = value;
+    else if (value === null && (key === "name_la" || key === "name_zh" || key === "la" || key === "zh")) {
+      name[key] = null;
     }
   }
-  return base;
+  if (!Object.values(name).some(Boolean)) return;
+  if (typeof obj.authority === "string" && obj.authority.trim()) name.authority = obj.authority;
+  return name;
+}
+
+export function normalizeAlternatives(raw: unknown): VisionAlternative[] {
+  const result: VisionAlternative[] = [];
+  if (!Array.isArray(raw)) return result;
+  for (const item of raw) {
+    const name = visionName(item);
+    if (!name) continue;
+    if (typeof item === "string") result.push(item);
+    else if (item.rank == null || item.rank === "") result.push(name);
+    else if (visionRank(item.rank)) result.push({ ...name, rank: item.rank });
+    if (result.length === 3) break;
+  }
+  return result;
+}
+
+/** Accept legacy objects, ordered rows, and repeated names under one rank. */
+export function normalizeIdentifyTaxonomy(raw: unknown, extra?: unknown): Pick<IdentifyResult, "taxonomy" | "lineage"> {
+  const taxonomy = emptyTaxonomy();
+  const lineage: VisionLineage[] = [];
+  const seen = new Set<VisionRank>();
+  let keepRows = Array.isArray(raw) || Array.isArray(extra);
+  function add(key: unknown, value: unknown) {
+    const rank = visionRank(key);
+    if (!rank) return;
+    const name = visionName(value);
+    if (!name) return;
+    lineage.push({ ...name, rank });
+    const name_la = (name.name_la || name.la || name.scientific_name || name.name)?.trim() || null;
+    const name_zh = (name.name_zh || name.zh || name.common_name_zh)?.trim() || null;
+    if (name.authority) keepRows = true;
+    if (seen.has(rank)) {
+      // The single-valued compatibility view cannot settle conflicting claims.
+      keepRows = true;
+      const prev = taxonomy[rank]!;
+      taxonomy[rank] = {
+        name_la: prev.name_la === name_la ? name_la : null,
+        name_zh: prev.name_zh === name_zh ? name_zh : null,
+      };
+    } else {
+      seen.add(rank);
+      taxonomy[rank] = { name_la, name_zh };
+    }
+  }
+  if (Array.isArray(raw)) {
+    for (const row of raw) add(row?.rank, row);
+  } else if (raw && typeof raw === "object") {
+    for (const [key, value] of Object.entries(raw)) {
+      if (Array.isArray(value)) {
+        keepRows = true;
+        for (const row of value) add(key, row);
+      } else add(key, value);
+    }
+  }
+  if (Array.isArray(extra)) for (const row of extra) add(row?.rank, row);
+  return keepRows && lineage.length ? { taxonomy, lineage } : { taxonomy };
+}
+
+export function normalizeTaxonomy(raw: unknown): Taxonomy {
+  return normalizeIdentifyTaxonomy(raw).taxonomy;
 }
 
 export function normalizeSubjectKind(raw: unknown): SubjectKind {

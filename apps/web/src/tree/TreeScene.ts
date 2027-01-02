@@ -13,8 +13,8 @@
  * 展开后同一根枝会放大到半个屏幕，2 段就是两条直线 —— 折线感的根因。
  * 全局提高段数太贵；展开时可见的枝最多几百根，单独给它们 10 段即可。
  */
-import { formatRank, t } from "@biotrace/messages";
-import { batchKids, FAN_BATCH, labelOf, orderKids, RANKS, type TreeNode } from "./treeModel";
+import { t } from "@biotrace/messages";
+import { batchKids, FAN_BATCH, isTreeLeaf, labelOf, orderKids, rankLabel, type TreeNode } from "./treeModel";
 import { lineage } from "./living/lineage";
 import {
   type V3,
@@ -737,8 +737,8 @@ export class TreeScene {
   }
 
   private segsOf(n: TreeNode) { return SEGS[Math.min(SEGS.length - 1, n.lvl + 1)]!; }
-  /** 画枝的节点（种只作为父级的叶点，不占枝） */
-  private kidsOf(n: TreeNode) { return n.ch.filter((c) => c.lvl < 6); }
+  /** 有种下分支的种也需要自己的枝和展开缓冲。 */
+  private kidsOf(n: TreeNode) { return n.ch.filter((c) => !isTreeLeaf(c)); }
   /** 总览里哪几根子枝露在外面：按深度取 ovB 根，沿着真实子级均匀取。 */
   private visKids(n: number, depth: number): Set<number> {
     const s = new Set<number>();
@@ -759,7 +759,7 @@ export class TreeScene {
     let segs = 0, leaves = 0, branches = 0, decoN = 0, tipN = 0;
     /* 预算必须和 grow / growForked 用同一套可见性判断，否则缓冲会算少。 */
     const walk = (n: TreeNode, depth: number, seen: boolean) => {
-      if (n.lvl >= 6) return;
+      if (isTreeLeaf(n)) return;
       segs += this.segsOf(n); branches++;
       const kids = this.kidsOf(n);
       // 主干的子级是八界，由 growTrunk 按枝位摆，不受 OV_B 约束
@@ -783,7 +783,7 @@ export class TreeScene {
       const visPer = free ? per : depth >= OV_D ? 0 : Math.min(per, b);
       if (seen && n.lvl >= 0) {
         if (depth >= OV_D || (free && visPer === 0)) {
-          leaves += this.tipLeaves(n.ch.filter((c) => c.lvl >= 6).length);
+          leaves += this.tipLeaves(n.ch.filter(isTreeLeaf).length);
           tipN++;
         } else if (!free) {
           // 每支次主枝各自补足（见 growForked），补出的枝又各自长成一棵满树
@@ -1187,7 +1187,7 @@ export class TreeScene {
     const visN = vis ? vis.size : n;
     if (seen) {
       if (isRoot ? visN === 0 : last) {
-        this.tipOn(nd, g.tA, g.tB, g.tC, L, w1, 0, depth + 1, nd.ch.filter((c) => c.lvl >= 6));
+        this.tipOn(nd, g.tA, g.tB, g.tC, L, w1, 0, depth + 1, nd.ch.filter(isTreeLeaf));
       } else if (!isRoot) {
         this.decoFillOn(nd, g.tA, g.tB, g.tC, L, w1, visN, depth, 0);
       }
@@ -2090,10 +2090,10 @@ export class TreeScene {
       return;
     }
 
-    const speciesAll = orderKids(nd.ch.filter((c) => c.lvl >= 6));
-    const nonSpecies = this.kidsOf(nd);
-    // A partial taxonomy can put species and higher ranks on the same fan.
-    const kidsAll = this.ev.cameras && nonSpecies.length && speciesAll.length ? nd.ch : nonSpecies;
+    // 同属的种可能有的可下钻、有的到此为止。混排时几何、标签和分页共用完整子级。
+    const leafFan = nd.ch.length > 0 && nd.ch.every(isTreeLeaf);
+    const speciesAll = leafFan ? orderKids(nd.ch) : [];
+    const kidsAll = leafFan ? [] : nd.ch;
     const speciesBat = rel === 0
       ? batchKids(speciesAll, this.batchPage)
       : { shown: speciesAll.slice(0, FAN_BATCH), ordered: speciesAll, pages: 1, page: 0 };
@@ -2364,7 +2364,7 @@ export class TreeScene {
     const P = g.p1;
     /* 柄 = 承载所有子级的母枝。必须足够长，子枝才能沿它错落分出；
        太短的话所有子枝挤在一点，成了张开的五指而不是树。 */
-    const atLeafParent = nd.ch.length > 0 && nd.ch.every((c) => c.lvl >= 6);
+    const atLeafParent = nd.ch.length > 0 && nd.ch.every(isTreeLeaf);
     const stalk = FAN_LEN[1]! * (atLeafParent ? 1.95 : 1.15);
     const A = sub(P, scl(UB, stalk));
     this.fanReset(nd);
@@ -2563,12 +2563,8 @@ export class TreeScene {
 
   private updateLabels(VP: Float32Array) {
     this.hits.length=0;
-    const isLeafParent = this.focus.ch.length > 0 && this.focus.ch.every((c) => c.lvl >= 6);
-    const rawKids = this.ev.cameras ? this.focus.ch : this.focus === this.root
-      ? this.kidsOf(this.focus)
-      : isLeafParent
-        ? this.focus.ch.filter((c) => c.lvl >= 6)
-        : this.kidsOf(this.focus);
+    const rawKids = this.focus.ch;
+    const isLeafParent = rawKids.length > 0 && rawKids.every(isTreeLeaf);
     /* 必须和几何走同一个挑法（pickKids），否则标签摆的是第 8 个子级、枝摆的是
        另一批，标签就挂到别人的枝上去了。 */
     const shownKids = this.focus === this.root
@@ -2596,7 +2592,7 @@ export class TreeScene {
         continue;
       }
       const g = this.G(nd);
-      const isLeaf = nd.lvl >= 6;
+      const isLeaf = isTreeLeaf(nd);
       let tp: V3 = isLeaf
         ? (g.leafIdx[0] != null
           ? [this.lP[g.leafIdx[0]! * 3]!, this.lP[g.leafIdx[0]! * 3 + 1]!, this.lP[g.leafIdx[0]! * 3 + 2]!]
@@ -2721,7 +2717,7 @@ export class TreeScene {
       el.style.opacity = String(op);
       const term = nd.ch.length === 0;
       const cls = "tree3d-nb" + (full ? "" : " mini")
-        + (nd.lvl >= 6 ? " leaf" : term ? " term" : "")
+        + (isTreeLeaf(nd) ? " leaf" : term ? " term" : "")
         + (nd.got > 0 ? " has" : "");
       if (el.className !== cls) el.className = cls;
       el.style.setProperty("--kc", kingdomHex(nd.kingdom));
@@ -2733,7 +2729,7 @@ export class TreeScene {
          不要写阶元名 —— 中文名本身已带阶元后缀（动物界／脊索动物门／鸟纲／
          雀形目），旁边再标一个「界」「门」是纯冗余。
          没有收集时留空，让画面安静。 */
-      const s2 = nd.got > 0 ? t("tree3d.gotCount", { count: nd.got }) : nd.lvl >= 6 ? nd.la : "";
+      const s2 = nd.got > 0 ? t("tree3d.gotCount", { count: nd.got }) : isTreeLeaf(nd) ? nd.la : "";
       if (sub.textContent !== s2) sub.textContent = s2;
     }
     this.tailLabels(VP);
@@ -2766,7 +2762,7 @@ export class TreeScene {
       (el as HTMLButtonElement & { _n?: TreeNode })._n = nd;
       const term = nd.ch.length === 0;
       const cls = "tree3d-nb"
-        + (nd.lvl >= 6 ? " leaf" : term ? " term" : "")
+        + (isTreeLeaf(nd) ? " leaf" : term ? " term" : "")
         + (nd.got > 0 ? " has" : "");
       if (el.className !== cls) el.className = cls;
       el.style.setProperty("--kc", kingdomHex(nd.kingdom));
@@ -2774,7 +2770,7 @@ export class TreeScene {
       const name = labelOf(nd);
       if (pill.textContent !== name) pill.textContent = name;
       const s2 = this.ev.cameras ? (nd.got ? String(nd.got) : "") :
-        nd.got > 0 ? t("tree3d.gotCount", { count: nd.got }) : nd.lvl >= 6 ? nd.la : "";
+        nd.got > 0 ? t("tree3d.gotCount", { count: nd.got }) : isTreeLeaf(nd) ? nd.la : "";
       if(this.ev.cameras && nd.got) sub.title=t("tree3d.statGot",{count:nd.got});
       if (sub.textContent !== s2) sub.textContent = s2;
     }
@@ -2844,7 +2840,7 @@ export class TreeScene {
         this.ftitle.style.top = y + "px";
         this.ftitle.style.opacity = String(Math.max(0, (this.morph - 0.3) / 0.7) * 0.95);
         this.ftitleName.textContent = labelOf(this.focus);
-        const rank = formatRank(RANKS[this.focus.lvl] ?? "");
+        const rank = rankLabel(this.focus.rank);
         this.ftitleMeta.textContent = this.batchPages > 1
           ? t("tree3d.focusMetaPage", {
             la: this.focus.la,

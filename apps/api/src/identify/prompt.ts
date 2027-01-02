@@ -1,15 +1,14 @@
 import { countryFromLatLng } from "../settle/country.js";
 import { countryZhNameFromCode } from "../settle/geo/iso3166.js";
 import {
-  emptyTaxonomy,
+  normalizeAlternatives,
   normalizeEligibility,
+  normalizeIdentifyTaxonomy,
   normalizeOptionalZh,
   normalizeSubjectKind,
-  normalizeTaxonomy,
   normalizeTriBool,
   type IdentifyInput,
   type IdentifyResult,
-  type Taxonomy,
 } from "./types.js";
 
 /** 识图用的分布先验：离线国界，不打天地图。无坐标就不给国家，避免按某一国硬猜。 */
@@ -30,6 +29,13 @@ export function identifyLocationLines(input: IdentifyInput): string {
   }
   return `地点：有坐标但无法判定国家（可能在海上），不要按某一国硬猜\n坐标：${lat},${lon}`;
 }
+
+const catalogueFields = `   - taxonomy：从界到最细可靠阶元的变长数组，每项为 {"rank":"英文阶元","name_la":"原学名","name_zh":通行中文名或null}。
+     可含 superfamily、subfamily、tribe、subgenus、subspecies、variety、form 等；缺级可跳，同级可重复。未知中文名留 null，不补猜。
+     合格、specimen、depiction_or_media 必须含 rank=kingdom 且 name_la 非空；其余不合格时给 []。
+     顶层 scientific_name 与最细可靠阶元对应，保留种下名及其记号，不强截成二名法。authority 可选，仅确知时填该学名的命名人和年代。
+   - alternatives：0～3 条有图像依据的备选，形如 [{"rank":"species","scientific_name":"原学名","common_name_zh":"中文名"}]，可附 authority。
+     只列同一主体的合理混淆项。可靠结论停在上级时，可把有依据的更细候选列在此处。没有就给 []，不凑数。不要给内部编号或评分。`;
 
 export function buildIdentifyPrompt(input: IdentifyInput): string {
   const date = input.capturedAt ? input.capturedAt.toISOString().slice(0, 10) : "";
@@ -58,16 +64,12 @@ ${identifyLocationLines(input)}
    - subject_living：boolean；是否仍活着。仅 living_organism 可 true，空壳等为 false
    - eligibility：collectible | not_collectible
      · 仅 subject_kind=living_organism 允许 collectible（不要求仍活着）
-     · collectible 时 taxonomy.kingdom.name_la 必须有值（如 Animalia）；认不出是哪一界则 not_collectible，禁止编造界
+     · collectible 时 taxonomy 中 kingdom 的 name_la 必须有值（如 Animalia）；认不出是哪一界则 not_collectible，禁止编造界
      · 人、玩具、卡通、书页、无生物等必须 not_collectible
    - ineligibility_reason_zh：短中文；不合格时必填（说明为何不能进图鉴）；合格时可空字符串
    - common_name_zh（中文俗名；subject_kind=specimen 或 depiction_or_media 时仍要写出真实物种名；其余不合格时不要写真实物种名冒充；可空）
    - scientific_name（拉丁学名；subject_kind=specimen 或 depiction_or_media 时仍要填写；其余不合格时必须空字符串，禁止把玩具写成 Ursus 等）
-   - taxonomy：对象，键为 kingdom, phylum, class, order, family, genus, species。
-     每一级值为对象 {"name_la":拉丁名或英文名或null,"name_zh":通行中文名或null}。
-     subject_kind=specimen 或 depiction_or_media 时按证据正常填写，且 kingdom.name_la 必填；
-     其余不合格时 taxonomy 各级均为 null；合格时按证据填写，且 kingdom.name_la 必填。
-     若该阶元没有稳定、通行的中文译名，name_zh 必须为 null，禁止臆造中译。
+${catalogueFields}
    - subject_title_zh（留影短标题，一行内，不超过 12 字；见下方第 2 条末的说明）
    - confidence_0_to_1（0~1 数字）
    - finest_reliable_rank（living_organism/specimen/depiction_or_media 时：可靠最细阶元如 family/genus/species；其余不合格时空字符串）
@@ -101,8 +103,8 @@ ${identifyLocationLines(input)}
    specimen/depiction_or_media 的关键区别：画面主体是真实生物遗体（标本）→ specimen；
    是真实生物的影像/印刷形象（海报、屏幕、画布上的真牛）→ depiction_or_media；
    是仿制品（玩具、雕像）→ artifact_or_toy。分不清标本还是玩具 → artifact_or_toy。
-5. 合格但不确定种级时：finest_reliable_rank 最高只给到 genus 或 family，species 可为 null，不要编造异域种。
-6. 若提供了国家，优先考虑该国野外可能出现的类群（仅对合格个体）。图中形态与当地分布明显冲突时，宁可停在属/科，不要编造该国没有的种。无国家时不要按中国常见种硬猜。
+5. finest_reliable_rank 用英文填写照片确实支持的最细阶元。分不清种、亚种等时，停在能确定的上级。
+6. 地点和日期仅作弱提示，不据此下钻到种或种下。无国家时不要按中国常见种硬猜。
 7. 生态习性与简介都按已识别分类单元书写，不把单张照片当天气、季节或生活史证据；没有把握的项必须留空，不要为凑满而编造。
 8. 驯化位自检：输出前确认 domesticated=true 时 dom_evidence_zh 写的是 L1 生物本体（物种/品种外观），不是项圈或室内。对不上就改成 null。`;
 }
@@ -114,13 +116,8 @@ export function extractIdentifyJson(text: string): IdentifyResult {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
   if (start < 0 || end < 0) throw new Error("model did not return JSON");
-  const parsed = JSON.parse(raw.slice(start, end + 1)) as Partial<IdentifyResult> & {
-    taxonomy?: unknown;
-    subject_living?: unknown;
-  };
-  const taxonomy: Taxonomy = parsed.taxonomy
-    ? normalizeTaxonomy(parsed.taxonomy)
-    : emptyTaxonomy();
+  const parsed = JSON.parse(raw.slice(start, end + 1)) as Record<string, unknown>;
+  const alternatives = normalizeAlternatives(parsed.alternatives);
 
   const subjectLivingRaw = parsed.subject_living;
   const subject_living =
@@ -141,7 +138,9 @@ export function extractIdentifyJson(text: string): IdentifyResult {
     subject_title_zh: eligibility === "collectible" ? undefined : subjectTitleRaw || undefined,
     common_name_zh: String(parsed.common_name_zh ?? ""),
     scientific_name: String(parsed.scientific_name ?? ""),
-    taxonomy,
+    ...normalizeIdentifyTaxonomy(parsed.taxonomy, parsed.lineage),
+    ...(typeof parsed.authority === "string" && parsed.authority.trim() ? { authority: parsed.authority } : {}),
+    ...(alternatives.length ? { alternatives } : {}),
     confidence_0_to_1: Number(parsed.confidence_0_to_1 ?? 0),
     finest_reliable_rank: String(parsed.finest_reliable_rank ?? ""),
     blurb_zh: String(parsed.blurb_zh ?? "").trim(),

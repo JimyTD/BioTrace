@@ -7,7 +7,7 @@ import { collectionTreeDoorUrl } from "../themes";
 import { peekCollection, rememberCollection } from "../pageCache";
 import { countTreeKingdoms } from "../treeBuild";
 import { restoreContentScroll, saveContentScroll } from "../scrollMemory";
-import { petToIndexRow, sortSpecies, speciesEntryName, wildToIndexRow } from "../speciesSearch";
+import { catalogDiversity, petToIndexRow, sortSpecies, speciesEntryName, wildToIndexRow } from "../speciesSearch";
 import { CollectionReel } from "../components/CollectionReel";
 import { CollectionReelCard } from "../components/CollectionReelCard";
 import { collectionReelStorageKey } from "../collectionReel";
@@ -48,6 +48,8 @@ export default function CollectionPage({ userId }: { userId: string }) {
     ...(snapshot?.petEntries ?? []).map(petToIndexRow),
   ], "recent"), [snapshot]);
   const treeDoorUrl = collectionTreeDoorUrl();
+  const diversity = catalogDiversity(rows);
+  const pets = snapshot?.petEntries ?? [];
   const petPhoto = snapshot?.petEntries?.find(entry => entry.coverDisplayUrl)?.coverDisplayUrl;
   const returning = rows.filter(entry => (entry.sightingCount ?? 0) > 1).slice(0, 6);
   const countKnown = rows.length > 0 && rows.every(entry => entry.sightingCount != null);
@@ -57,7 +59,9 @@ export default function CollectionPage({ userId }: { userId: string }) {
   return (
     <div className="page-collection" aria-busy={loading && !snapshot}>
       <header className="collection-heading">
-        <div><h1 className="page-title">{t("collection.title")}</h1><p className="lede">{t("collection.lede")}</p></div>
+        <div><h1 className="page-title">{t("collection.title")}</h1>
+          <p className="lede">{diversity ? t("tree3d.diversity", diversity) : t("collection.lede")}</p>
+        </div>
         {snapshot ? <Link className="collection-total" to="/collection/species" onClick={rememberScroll}>
           <strong>{rows.length}</strong><span>{t("collection.speciesTitle")} <span aria-hidden="true">↗</span></span>
           {encounters !== null && <span className="field-only collection-visits">{t("collection.encounters", { count: encounters })}</span>}
@@ -73,7 +77,9 @@ export default function CollectionPage({ userId }: { userId: string }) {
           <Link className="collection-door" to="/collection/pets" onClick={rememberScroll}>
             <MeRowIcon name="pets" />
             {petPhoto && <img className="field-only collection-pet-photo" src={petPhoto} alt="" loading="lazy" />}
-            <span className="collection-door-copy"><strong>{t("collection.petsTitle")}</strong><span>{t("collection.speciesCount", { count: snapshot.petEntries?.length ?? 0 })}</span></span>
+            <span className="collection-door-copy"><strong>{t("collection.petsTitle")}</strong>
+              <span>{t(pets.some(entry => entry.taxonomy?.bt) ? "tree3d.gotCount" : "collection.speciesCount", { count: pets.length })}</span>
+            </span>
             <span className="collection-door-arrow" aria-hidden="true">↗</span>
           </Link>
           <Link className="collection-door" to="/collection/tree" onClick={rememberScroll}>

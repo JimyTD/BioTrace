@@ -24,3 +24,7 @@ agent-transcripts
 terminals
 **/*.log
 **/.DS_Store
+
+# Offline drafts and historical trials stay outside the service image.
+apps/api/scripts/out
+apps/api/scripts/legacy-scale-rubric.ts

@@ -36,7 +36,7 @@ function Flecks({ count }: { count: number }) {
 export function PrintStage({ phase, photoUrl, name, scientific, mark, rarity, develop, onRevealed, reduced, onTap, onPhotoError }: Props) {
   const sealed = phase === "sealed";
   const handling = usePaper(reduced, sealed, () => develop?.(), onTap);
-  const grade = gradeOf(rarity);
+  const grade = sealed ? undefined : gradeOf(rarity);
   const { duration, motes } = finish[grade ?? "N"];
   const RankChip = themeSlot("raritySeal");
   const label = sealed ? t("settle.paperHint") : phase === "revealing"

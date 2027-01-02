@@ -1,126 +1,47 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "../db/index.js";
-import {
-  observations,
-  petCollectionEntries,
-  sharedCollectionCredits,
-  type Observation,
-} from "../db/schema.js";
-import { collectibleRankFromTier } from "../rarity/scale-rubric.js";
-import { collectionScientificName } from "../settle/taxon.js";
+import { petCollectionEntries } from "../db/schema.js";
 import { petDisplayCommonName } from "../pets/breeds.js";
+import { collectionSource, keysForRebuild } from "./collection.js";
 
 /** 旧品种格列，卡上已不展示；继续写空值以免改表。 */
 const EMPTY_BREED_JSON = "[]";
 
-function isDomesticated(obs: Pick<Observation, "domesticated">): boolean {
-  return Boolean(obs.domesticated);
-}
-
-async function settledSourcesForTaxon(userId: string, taxonKey: string): Promise<{
-  own: Observation[];
-  credited: Observation[];
-}> {
-  const own = await db.query.observations.findMany({
-    where: and(
-      eq(observations.userId, userId),
-      eq(observations.taxonKey, taxonKey),
-      eq(observations.status, "settled"),
-    ),
-    orderBy: [desc(observations.settledAt)],
-  });
-
-  const credits = await db.query.sharedCollectionCredits.findMany({
-    where: and(
-      eq(sharedCollectionCredits.userId, userId),
-      eq(sharedCollectionCredits.taxonKey, taxonKey),
-    ),
-  });
-  const creditObsIds = credits.map((c) => c.observationId);
-  const credited =
-    creditObsIds.length > 0
-      ? await db.query.observations.findMany({
-          where: and(
-            inArray(observations.id, creditObsIds),
-            eq(observations.status, "settled"),
-            eq(observations.taxonKey, taxonKey),
-          ),
-        })
-      : [];
-
-  return { own, credited };
-}
-
-function bestRarity(sources: Observation[]): string {
-  let best = sources[0]?.rarity ?? "N";
-  for (const o of sources) {
-    const tier = o.rarity ?? "N";
-    if (collectibleRankFromTier(tier) > collectibleRankFromTier(best)) best = tier;
-  }
-  return best;
-}
-
-export async function rebuildPetTaxonForUser(userId: string, taxonKey: string) {
-  const { own, credited } = await settledSourcesForTaxon(userId, taxonKey);
-  const ownPet = own.filter(isDomesticated);
-  const creditedPet = credited.filter(isDomesticated);
-  const sources = [...ownPet, ...creditedPet];
+export async function rebuildPetTaxonForUser(userId: string, taxonKey: string, excludeObservationId?: string) {
   const existing = await db.query.petCollectionEntries.findFirst({
     where: and(eq(petCollectionEntries.userId, userId), eq(petCollectionEntries.taxonKey, taxonKey)),
   });
-
-  if (sources.length === 0) {
+  const source = await collectionSource(userId, taxonKey, true, existing?.coverObservationId, excludeObservationId);
+  if (!source) {
     if (existing) await db.delete(petCollectionEntries).where(eq(petCollectionEntries.id, existing.id));
     return;
   }
 
-  const cover = ownPet[0] ?? sources[0]!;
-  const nameSource = cover;
-  const now = new Date();
-  const commonName = petDisplayCommonName(taxonKey, nameSource.commonName);
-  const scientificName = collectionScientificName(nameSource);
-  const rarity = bestRarity(sources);
-
+  const { firstCollectedAt, ...fields } = source;
+  const commonName = petDisplayCommonName(source.scientificName, source.commonName);
+  const data = { ...fields, commonName, updatedAt: new Date() };
   if (!existing) {
     await db.insert(petCollectionEntries).values({
-      id: crypto.randomUUID(),
-      userId,
-      taxonKey,
-      commonName,
-      scientificName,
-      rarity,
-      coverObservationId: cover.id,
+      id: crypto.randomUUID(), userId, taxonKey, ...data, firstCollectedAt,
       litBreedIdsJson: EMPTY_BREED_JSON,
       litFreeBreedsJson: EMPTY_BREED_JSON,
       unregisteredLit: false,
-      firstCollectedAt: now,
-      updatedAt: now,
-    });
+    }).onConflictDoNothing({ target: [petCollectionEntries.userId, petCollectionEntries.taxonKey] });
     return;
   }
 
-  await db
-    .update(petCollectionEntries)
-    .set({
-      commonName: commonName ?? existing.commonName,
-      scientificName: scientificName ?? existing.scientificName,
-      rarity,
-      coverObservationId: cover.id,
-      litBreedIdsJson: EMPTY_BREED_JSON,
-      litFreeBreedsJson: EMPTY_BREED_JSON,
-      unregisteredLit: false,
-      updatedAt: now,
-    })
-    .where(eq(petCollectionEntries.id, existing.id));
+  if (existing.coverObservationId === data.coverObservationId && existing.rarity === data.rarity &&
+      existing.commonName === commonName && existing.scientificName === data.scientificName) return;
+  await db.update(petCollectionEntries).set(data).where(eq(petCollectionEntries.id, existing.id));
 }
 
 export async function sanitizeUserPets(userId: string) {
   const entries = await db.query.petCollectionEntries.findMany({
     where: eq(petCollectionEntries.userId, userId),
+    columns: { taxonKey: true },
   });
-  for (const entry of entries) {
-    await rebuildPetTaxonForUser(userId, entry.taxonKey);
-  }
+  const keys = await keysForRebuild(userId, true, entries);
+  for (const key of keys) await rebuildPetTaxonForUser(userId, key);
 }
 
 export async function detachObservationFromPets(
@@ -139,7 +60,7 @@ export async function detachObservationFromPets(
   const keys = new Set(candidates.map((e) => e.taxonKey));
   if (taxonKey) keys.add(taxonKey);
   for (const key of keys) {
-    await rebuildPetTaxonForUser(userId, key);
+    await rebuildPetTaxonForUser(userId, key, observationId);
   }
 }
 

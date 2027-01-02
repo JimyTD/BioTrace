@@ -1,9 +1,9 @@
-import { normalizeTaxonomy, type Taxonomy } from "./identify/types.js";
+import { normalizeTaxonomy } from "./identify/types.js";
 import type { CollectionEntry, Observation, PetCollectionEntry, Trip, User } from "./db/schema.js";
 import { displayBreedLabel, petDisplayCommonName } from "./pets/breeds.js";
+import { collectionScientificName, parseCatalogTaxon } from "./settle/taxon.js";
+import { isTaxonId, type AcceptedTaxonomy, type CatalogTaxon } from "./taxonomy/contract.js";
 import {
-  EMPTY_CN_STATUS,
-  isListJurisdiction,
   lookupListed,
   statusTagsFrom,
   type StatusTag,
@@ -11,28 +11,51 @@ import {
 import { canonicalizeUserTheme } from "./theme-id.js";
 import type { TripSummaryResolved } from "./trips/summary.js";
 
+/** 仅公开版本、节点和父链。不能把解析证据、复判记录等随 JSON 透传。 */
+function publicCatalogTaxon(bt: CatalogTaxon | null | undefined, key: string | null, domestic: boolean) {
+  if (!bt || bt.taxonId !== key || bt.identity !== (domestic ? "D" : "O")) return null;
+  const { version, gradeVersion, taxonId, speciesId, identity, rank, name, displayName } = bt;
+  return {
+    version, gradeVersion, taxonId, speciesId, identity, rank, name, displayName,
+    lineage: bt.lineage.map(({ taxonId, rank, name, displayName, speciesId }) =>
+      ({ taxonId, rank, name, displayName, speciesId })),
+  };
+}
+
+function entryNames(entry: CollectionEntry | PetCollectionEntry, tax: AcceptedTaxonomy | null | undefined,
+  domesticated: boolean) {
+  const bt = publicCatalogTaxon(tax?.bt, entry.taxonKey, domesticated);
+  const scientificName = bt?.name ?? (isTaxonId(entry.scientificName) ? null : entry.scientificName);
+  const commonName = bt?.displayName || (isTaxonId(entry.commonName) ? null : entry.commonName);
+  const petName = scientificName ?? (isTaxonId(entry.taxonKey) ? null : entry.taxonKey);
+  const taxonomy: AcceptedTaxonomy | null = tax ? normalizeTaxonomy(tax) : null;
+  if (taxonomy && bt) taxonomy.bt = bt;
+  return {
+    commonName: domesticated ? petDisplayCommonName(petName, commonName) : commonName,
+    scientificName,
+    taxonomy,
+  };
+}
+
 function tagsForNames(
   input: {
     scientificName?: string | null;
     taxonKey?: string | null;
     commonName?: string | null;
     domesticated?: boolean | null;
-    /**
-     * 判定所用国别。单条观察传自身 countryCode；
-     * 图鉴页传「该物种是否在国内拍过」导出的布尔，不可直接传聚合国别。
-     */
-    listJurisdiction?: boolean;
+    catalogTaxon?: CatalogTaxon | null;
   },
   introduced: boolean,
 ): StatusTag[] {
+  const bt = input.catalogTaxon;
+  const species = bt?.lineage.find(n => n.taxonId === bt.speciesId);
   const tags = statusTagsFrom(
-    input.domesticated || input.listJurisdiction === false
-      ? EMPTY_CN_STATUS
-      : lookupListed({
-          scientificName: input.scientificName,
-          taxonKey: input.taxonKey,
-          label: input.commonName,
-        }),
+    lookupListed({
+      scientificName: bt?.name ?? input.scientificName,
+      taxonKey: bt ? species?.name : collectionScientificName(input),
+      label: bt?.displayName ?? input.commonName,
+      domesticated: Boolean(input.domesticated),
+    }),
     introduced,
   );
   if (input.domesticated) tags.push("domesticated");
@@ -93,6 +116,8 @@ export function serializeObservation(
 ) {
   const redact = opts?.redactPending !== false && obs.status === "pending_settle";
   const softEncounter = obs.error === "identify_soft_encounter";
+  const catalogTaxon = redact ? null :
+    publicCatalogTaxon(parseCatalogTaxon(obs.acceptedTaxonomyJson), obs.taxonKey, obs.domesticated);
 
   let taxonomy = null;
   if (!redact && obs.taxonomyJson) {
@@ -113,39 +138,35 @@ export function serializeObservation(
     lat: obs.lat,
     lng: obs.lng,
     displayUrl: observationDisplayUrl(obs.displayPath),
-    /** 原图 URL（相册高清）；旧数据可能没有 */
-    originalUrl: obs.originalPath ? observationDisplayUrl(obs.originalPath) : null,
+    originalUrl: !redact && obs.originalPath ? observationDisplayUrl(obs.originalPath) : null,
     locationLabel: obs.locationLabel ?? null,
     commonName: redact ? null : obs.commonName,
     scientificName: redact ? null : obs.scientificName,
     finestReliableRank: redact ? null : obs.finestReliableRank,
     confidence: redact ? null : obs.confidence,
     taxonomy,
+    catalogTaxon,
     blurb: redact ? null : obs.blurb,
     habitatZh: redact ? null : obs.habitatZh,
     habitZh: redact ? null : obs.habitZh,
     phenologyZh: redact ? null : obs.phenologyZh,
     notes: redact ? null : obs.notes,
     error: obs.error,
-    settleTier: obs.settleTier,
+    settleTier: redact ? null : obs.settleTier,
     rarity: redact ? null : obs.rarity,
     countryCode: obs.countryCode,
     locationPrecise: obs.locationPrecise,
     alertIntroduced: redact ? false : Boolean(obs.alertIntroduced),
-    tags: redact
-      ? []
-      : tagsForNames(
-          { ...obs, listJurisdiction: isListJurisdiction(obs.countryCode) },
-          Boolean(obs.alertIntroduced),
-        ),
+    tags: redact ? [] : tagsForNames({ ...obs, catalogTaxon }, Boolean(obs.alertIntroduced)),
     taxonKey: redact ? null : obs.taxonKey,
     identifyProvider: redact ? null : obs.identifyProvider ?? null,
     identifyModel: redact ? null : obs.identifyModel ?? null,
-    identifyReason: redact ? null : obs.identifyReason ?? null,
+    identifyReason: !redact && (softEncounter || obs.error === "identify_keepsake")
+      ? obs.identifyReason ?? null : null,
     domesticated: redact ? false : Boolean(obs.domesticated),
     breedZh:
-      redact || !obs.domesticated ? null : displayBreedLabel(obs.taxonKey, obs.breedZh),
-    domEvidenceZh: redact ? null : obs.domEvidenceZh ?? null,
+      redact || !obs.domesticated ? null : displayBreedLabel(collectionScientificName(obs), obs.breedZh),
+    domEvidenceZh: null,
     settledAt: obs.settledAt ? obs.settledAt.toISOString() : null,
     createdAt: obs.createdAt.toISOString(),
     updatedAt: obs.updatedAt.toISOString(),
@@ -162,29 +183,23 @@ export function serializeCollectionEntry(
   opts?: {
     sightingCount?: number;
     alertIntroduced?: boolean;
-    taxonomy?: Taxonomy | null;
-    /** 该物种是否在中国境内拍过；false 时不套中国名录。缺省视为拍过。 */
-    listJurisdiction?: boolean;
+    taxonomy?: AcceptedTaxonomy | null;
   },
 ) {
+  const names = entryNames(entry, opts?.taxonomy, false);
   return {
     id: entry.id,
     taxonKey: entry.taxonKey,
-    commonName: entry.commonName,
+    ...names,
     sightingCount: opts?.sightingCount,
-    scientificName: entry.scientificName,
     rarity: entry.rarity,
     /** 该种任意已结算观察曾命中引入警示（图鉴轻标；详情仍看单条观察）。 */
     alertIntroduced: Boolean(opts?.alertIntroduced),
-    tags: tagsForNames(
-      { ...entry, listJurisdiction: opts?.listJurisdiction },
-      Boolean(opts?.alertIntroduced),
-    ),
+    tags: tagsForNames({ ...entry, ...names, catalogTaxon: names.taxonomy?.bt }, Boolean(opts?.alertIntroduced)),
     coverObservationId: entry.coverObservationId,
     coverDisplayUrl: coverDisplayUrl ?? null,
     firstCollectedAt: entry.firstCollectedAt.toISOString(),
     updatedAt: entry.updatedAt.toISOString(),
-    taxonomy: opts?.taxonomy ?? null,
   };
 }
 
@@ -192,26 +207,25 @@ export function serializePetCollectionEntry(
   entry: PetCollectionEntry,
   coverDisplayUrl?: string | null,
   opts?: {
-    taxonomy?: Taxonomy | null;
+    taxonomy?: AcceptedTaxonomy | null;
     alertIntroduced?: boolean;
     sightingCount?: number;
     faces?: string[];
     breeds?: Array<string | null>;
   },
 ) {
+  const names = entryNames(entry, opts?.taxonomy, true);
   return {
     id: entry.id,
     taxonKey: entry.taxonKey,
-    commonName: petDisplayCommonName(entry.taxonKey, entry.commonName),
-    scientificName: entry.scientificName,
+    ...names,
     rarity: entry.rarity,
     alertIntroduced: Boolean(opts?.alertIntroduced),
-    tags: tagsForNames({ ...entry, domesticated: true }, Boolean(opts?.alertIntroduced)),
+    tags: tagsForNames({ ...names, domesticated: true }, Boolean(opts?.alertIntroduced)),
     coverObservationId: entry.coverObservationId,
     coverDisplayUrl: coverDisplayUrl ?? null,
     firstCollectedAt: entry.firstCollectedAt.toISOString(),
     updatedAt: entry.updatedAt.toISOString(),
-    taxonomy: opts?.taxonomy ?? null,
     sightingCount: opts?.sightingCount ?? 0,
     faces: opts?.faces ?? [],
     breeds: opts?.breeds ?? [],

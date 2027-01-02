@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
 import { useBackClose } from "../androidBack";
 import { hasMessage, t, type MessageKey } from "@biotrace/messages";
+import { taxonRankLabel } from "../taxonDisplay";
 import { api, type Rarity } from "../api";
 import { ListTag, ListTagRow } from "../components/ListTagRow";
 import {
   buildSpeciesFuse,
+  catalogDiversity,
   filterSpecies,
   indexSpecies,
   petToIndexRow,
@@ -81,6 +83,8 @@ export default function CollectionSpeciesPage() {
     { id: "rarity", label: t("collection.speciesSortRarity") },
     { id: "name", label: t("collection.speciesSortName") },
   ];
+  const hasCatalog = rows.some(entry => entry.catalogTaxon);
+  const diversity = catalogDiversity(visible);
 
   return (
     <div
@@ -138,7 +142,10 @@ export default function CollectionSpeciesPage() {
               </div>
             ) : null}
             <div className="species-sort">
-              <output className="field-only">{t("collection.speciesCount", { count: visible.length })}</output>
+              <output className="field-only">
+                {t(hasCatalog ? "tree3d.gotCount" : "collection.speciesCount", { count: visible.length })}
+                {diversity && <> · {t("tree3d.diversity", diversity)}</>}
+              </output>
               <select className="field-only" aria-label={t("collection.sortLabel")} value={sort} onChange={event => setSort(event.target.value as SpeciesSort)}>
                 {sorts.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
               </select>
@@ -173,8 +180,11 @@ export default function CollectionSpeciesPage() {
                   )}
                   <span className="species-index-copy">
                     <strong>{entryName(entry)}</strong>
-                    {entry.scientificName && entry.commonName ? (
-                      <span className="muted species-index-sci">{entry.scientificName}</span>
+                    {entry.catalogTaxon || (entry.scientificName && entry.commonName) ? (
+                      <span className="muted species-index-sci">
+                        {[entry.catalogTaxon && taxonRankLabel(entry.catalogTaxon.rank), entry.commonName && entry.scientificName]
+                          .filter(Boolean).join(" · ")}
+                      </span>
                     ) : null}
                     <span className="species-index-marks">
                       {entry.rarity ? (

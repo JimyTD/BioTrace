@@ -15,21 +15,28 @@ async function ensureProxy() {
 
 /** Single Gemini call — health / retry owned by orchestrator. */
 export async function identifyWithGemini(input: IdentifyInput): Promise<IdentifyResult> {
+  const bytes = await readFile(input.imagePath);
+  return extractIdentifyJson(await callGeminiVision(buildIdentifyPrompt(input), input.mimeType, bytes));
+}
+
+export async function callGeminiVision(
+  text: string, mimeType: string, bytes: Buffer, signal?: AbortSignal,
+): Promise<string> {
   if (!env.geminiApiKey) {
     throw new Error("GEMINI_API_KEY is not set");
   }
   await ensureProxy();
-  const bytes = await readFile(input.imagePath);
+  signal?.throwIfAborted();
   const genAI = new GoogleGenerativeAI(env.geminiApiKey);
   const model = genAI.getGenerativeModel({ model: env.geminiModel });
   const result = await model.generateContent([
-    { text: buildIdentifyPrompt(input) },
+    { text },
     {
       inlineData: {
-        mimeType: input.mimeType,
+        mimeType,
         data: bytes.toString("base64"),
       },
     },
-  ]);
-  return extractIdentifyJson(result.response.text());
+  ], { signal });
+  return result.response.text();
 }

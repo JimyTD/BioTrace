@@ -1,4 +1,6 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { t } from "@biotrace/messages";
+import type { IdentifyInput } from "../identify/types.js";
 import { db } from "../db/index.js";
 import { observations } from "../db/schema.js";
 import { localizeThrownMessage } from "../errors.js";
@@ -75,17 +77,27 @@ async function persistSettle(opts: {
   result: IdentifyResult;
   provider: string;
   model: string | null;
+  input: IdentifyInput;
   lat?: number | null;
   lng?: number | null;
 }) {
   const t0 = Date.now();
-  const taxonomyJson = JSON.stringify(opts.result.taxonomy);
+  const taxonomyJson = (await import("../taxonomy/local.js")).originalTaxonomyJson(opts.result);
   const dom = storedDomIdentity(opts.result);
   const fresh = await db.query.observations.findFirst({
     where: eq(observations.id, opts.observationId),
-    columns: { lat: true, lng: true },
+    columns: { lat: true, lng: true, userId: true, status: true, originalPath: true },
   });
+  if (!fresh || fresh.status !== "analyzing") return;
+  const review = process.env.BIOTRACE_PHOTO_REVIEW === "1"
+    ? (await import("../identify/review.js")).createPhotoReview(fresh.userId, {
+        ...opts.input,
+        originalPath: fresh.originalPath?.startsWith(opts.observationId + "/original.") ? fresh.originalPath : null,
+      }, opts.provider, opts.model)
+    : undefined;
   const settle = await computeSettle({
+    identification: opts.result,
+    review,
     lat: fresh?.lat ?? opts.lat,
     lng: fresh?.lng ?? opts.lng,
     finestReliableRank: opts.result.finest_reliable_rank,
@@ -94,12 +106,19 @@ async function persistSettle(opts: {
     taxonomyJson,
     domesticated: dom.domesticated,
   });
+  const accepted = storeAcceptedTaxonomyJson(settle.acceptedTaxonomy, taxonomyJson);
+  const identity = domColumns(opts.result);
+  if (settle.catalogTaxon) {
+    identity.domesticated = settle.catalogTaxon.identity === "D";
+    if (!identity.domesticated) identity.breedZh = null;
+  }
+  const stillAnalyzing = and(eq(observations.id, opts.observationId), eq(observations.status, "analyzing"));
 
   if (settle.settleTier === "none") {
     await db
       .update(observations)
       .set({
-        status: "failed",
+        status: "settled",
         commonName: opts.result.common_name_zh || null,
         scientificName: opts.result.scientific_name || null,
         finestReliableRank: opts.result.finest_reliable_rank || null,
@@ -110,7 +129,9 @@ async function persistSettle(opts: {
         habitZh: opts.result.habit_zh || null,
         phenologyZh: opts.result.phenology_zh || null,
         notes: opts.result.notes || null,
-        error: "identify_too_coarse",
+        error: "identify_keepsake",
+        identifyReason: t(settle.catalogDecision === "ungraded"
+          ? "detail.catalogueMissingGrade" : "detail.catalogueUnresolved"),
         settleTier: "none",
         rarity: null,
         countryCode: settle.countryCode,
@@ -119,14 +140,14 @@ async function persistSettle(opts: {
         locationPrecise: settle.locationPrecise,
         alertIntroduced: false,
         taxonKey: settle.taxonKey,
-        acceptedTaxonomyJson: storeAcceptedTaxonomyJson(settle.acceptedTaxonomy, taxonomyJson),
+        acceptedTaxonomyJson: accepted,
         identifyProvider: opts.provider,
         identifyModel: opts.model,
-        ...domColumns(opts.result),
-        settledAt: null,
+        ...identity,
+        settledAt: new Date(),
         updatedAt: new Date(),
       })
-      .where(eq(observations.id, opts.observationId));
+      .where(stillAnalyzing);
     console.log(
       `[settle] too_coarse obs=${opts.observationId} ${Date.now() - t0}ms`,
     );
@@ -139,7 +160,7 @@ async function persistSettle(opts: {
       status: "pending_settle",
       commonName: opts.result.common_name_zh || null,
       scientificName: opts.result.scientific_name || null,
-      finestReliableRank: opts.result.finest_reliable_rank || null,
+      finestReliableRank: settle.catalogTaxon?.rank || opts.result.finest_reliable_rank || null,
       confidence: opts.result.confidence_0_to_1,
       taxonomyJson,
       blurb: opts.result.blurb_zh || null,
@@ -148,6 +169,7 @@ async function persistSettle(opts: {
       phenologyZh: opts.result.phenology_zh || null,
       notes: opts.result.notes || null,
       error: null,
+      identifyReason: null,
       settleTier: settle.settleTier,
       rarity: settle.rarity,
       countryCode: settle.countryCode,
@@ -156,14 +178,14 @@ async function persistSettle(opts: {
       locationPrecise: settle.locationPrecise,
       alertIntroduced: settle.alertIntroduced,
       taxonKey: settle.taxonKey,
-      acceptedTaxonomyJson: storeAcceptedTaxonomyJson(settle.acceptedTaxonomy, taxonomyJson),
+      acceptedTaxonomyJson: accepted,
       identifyProvider: opts.provider,
       identifyModel: opts.model,
-      ...domColumns(opts.result),
+      ...identity,
       settledAt: null,
       updatedAt: new Date(),
     })
-    .where(eq(observations.id, opts.observationId));
+    .where(stillAnalyzing);
   console.log(
     `[settle] ok obs=${opts.observationId} rarity=${settle.rarity} ${Date.now() - t0}ms`,
   );
@@ -340,6 +362,7 @@ export function enqueueIdentify(opts: IdentifyOpts) {
         try {
           await persistSettle({
             observationId: opts.observationId,
+            input: { imagePath: opts.imagePath, mimeType: opts.mimeType },
             result,
             provider,
             model,

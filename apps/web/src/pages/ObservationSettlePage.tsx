@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { formatRank, t } from "@biotrace/messages";
-import { acceptedScientificIfDifferent, api, type Observation } from "../api";
+import { t } from "@biotrace/messages";
+import { api, type Observation } from "../api";
+import { taxonRankLabel, observationDisplay } from "../taxonDisplay";
 import { identifyByLine } from "../identifyLabel";
 import { useBackClose } from "../androidBack";
 import { ListTagRow } from "../components/ListTagRow";
@@ -54,7 +55,8 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
           return;
         }
         setResult(observation);
-        rememberObservation(observation);
+        // 带揭晓内容的响应只留在开包页，不能进入共享的详情缓存。
+        if (observation.status !== "pending_settle") rememberObservation(observation);
       })
       .catch((e) => {
         if (active) setError(e instanceof Error ? e.message : t("settle.failed"));
@@ -76,7 +78,8 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
     setClaiming(true);
     setError(null);
     try {
-      await api.settleObservation(obs.id);
+      const { observation } = await api.settleObservation(obs.id);
+      rememberObservation(observation);
       navigate(`/trips/${obs.tripId}`, { replace: true });
     } catch (e) {
       setError(e instanceof Error ? e.message : t("settle.failed"));
@@ -91,14 +94,13 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
     try {
       const { observation } = await api.reidentifyObservation(obs.id, description);
       setReidentifyOpen(false);
-      rememberObservation(observation);
       setPhase("sealed");
       if (observation.status === "pending_settle") {
         setResult(null);
         const fresh = await api.getObservation(obs.id, true);
-        rememberObservation(fresh.observation);
         setResult(fresh.observation);
       } else {
+        rememberObservation(observation);
         setResult(observation);
       }
     } catch (e) {
@@ -124,7 +126,7 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
             return;
           }
           setResult(observation);
-          rememberObservation(observation);
+          if (observation.status !== "pending_settle") rememberObservation(observation);
         })
         .catch(() => undefined);
     }, 2000);
@@ -147,8 +149,8 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
 
   if (!obs) return <p className="muted">{t("app.loading")}</p>;
 
-  const title = obs.commonName || obs.scientificName || t("detail.unnamed");
-  const acceptedSci = acceptedScientificIfDifferent(obs);
+  const names = observationDisplay(obs);
+  const title = names.title ?? t("detail.unnamed");
   const waitingIdentify = obs.status === "analyzing";
   const sealed = phase === "sealed";
   const SettleStage = themeSlot("settleStage");
@@ -167,8 +169,8 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
             phase={phase}
             photoUrl={obs.displayUrl}
             photoAlt={sealed ? "" : title}
-            name={title}
-            scientific={obs.scientificName}
+            name={sealed ? "" : title}
+            scientific={sealed ? null : names.scientificName}
             openAction={sealed ? {
               label: waitingIdentify ? t("detail.reidentifying") : canOpen ? t("settle.open") : t("app.loading"),
               onOpen: canOpen ? onOpen : undefined,
@@ -185,9 +187,9 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
               ) : (
                 <>
                   <strong className="settle-name">{title}</strong>
-                  {obs.scientificName ? <span className="muted">{obs.scientificName}</span> : null}
-                  {acceptedSci ? (
-                    <span className="muted">{t("detail.acceptedScientificName", { name: acceptedSci })}</span>
+                  {names.scientificLine ? <span className="muted">{names.scientificLine}</span> : null}
+                  {names.accepted ? (
+                    <span className="muted">{t("detail.acceptedScientificName", { name: names.accepted })}</span>
                   ) : null}
                   {petBreedLabel(obs) ? (
                     <span className="muted">
@@ -199,16 +201,13 @@ export default function ObservationSettlePage({ userId }: { userId?: string }) {
                     const by = identifyByLine(obs.identifyProvider, obs.identifyModel);
                     return by ? <span className="muted identify-by">{by}</span> : null;
                   })()}
-                  {obs.finestReliableRank ? (
+                  {names.rank ? (
                     <span className="muted">
-                      {t("album.reliableTo", { rank: formatRank(obs.finestReliableRank) })}
+                      {t("album.reliableTo", { rank: taxonRankLabel(names.rank) })}
                     </span>
                   ) : null}
                   {obs.settleTier === "weak" ? (
                     <p className="muted">{t("settle.tierWeak")}</p>
-                  ) : null}
-                  {!obs.locationPrecise ? (
-                    <p className="muted">{t("settle.locationImprecise")}</p>
                   ) : null}
                   {obs.blurb ? <p className="blurb">{obs.blurb}</p> : null}
                   {[obs.habitatZh, obs.habitZh, obs.phenologyZh]

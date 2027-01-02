@@ -18,7 +18,7 @@ import {
 } from "../photoLiftHandoff";
 import { restoreNamedScroll, saveNamedScroll } from "../scrollMemory";
 import { useRealLocation } from "../realLocation";
-import { speciesEntryName } from "../speciesSearch";
+import { taxonRankLabel, taxonDisplay, taxonomyRows } from "../taxonDisplay";
 import { collectionOriginPath } from "../collectionNavigation";
 
 function rarityLabel(r: Rarity) {
@@ -63,6 +63,11 @@ export default function CollectionSpeciesCardPage() {
       .getCollectionEntry(id)
       .then((res) => {
         if (!active) return;
+        if ("redirect" in res) {
+          const prefix = res.redirect.identity === "D" ? "/collection/species/pet/" : "/collection/species/";
+          navigate(prefix + encodeURIComponent(res.redirect.id), { replace: true, state: location.state });
+          return;
+        }
         setEntry(res.entry);
         setSightings([...res.sightings].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)));
       })
@@ -138,10 +143,13 @@ export default function CollectionSpeciesCardPage() {
   const backTo = origin ?? "/collection/species";
   const backLabel = origin === "/collection" ? t("collection.title") : origin ? t("collection.treeTitle") : t("collection.speciesTitle");
   useBackClose(() => navigate(backTo));
-  const title = entry ? speciesEntryName(entry, t("detail.unnamed")) : t("collection.speciesTitle");
-
-  const taxonomy = [entry?.taxonomy?.order, entry?.taxonomy?.family]
-    .map(node => node?.name_zh || node?.name_la).filter(Boolean).join(" / ");
+  const names = entry && taxonDisplay(entry);
+  const title = entry ? names?.title ?? t("detail.unnamed") : t("collection.speciesTitle");
+  const node = entry?.taxonomy?.bt;
+  const taxonomy = taxonomyRows(entry?.taxonomy)
+    .filter(row => row.key !== node?.taxonId &&
+      (row.rank === "order" || row.rank === "family" || (node && row.rank === "species")))
+    .map(row => row.primary).join(" / ");
   return (
     <div className="stack page-species-card field-species-page" ref={pageRef}>
       <header className="page-head me-sub-head">
@@ -153,8 +161,8 @@ export default function CollectionSpeciesCardPage() {
           ← {backLabel}
         </button>
         <h1 className="page-title">{title}</h1>
-        {entry?.scientificName && entry.commonName ? (
-          <p className="lede detail-scientific">{entry.scientificName}</p>
+        {names?.scientificName && names.commonName ? (
+          <p className="lede detail-scientific">{names.scientificName}</p>
         ) : null}
       </header>
 
@@ -164,7 +172,7 @@ export default function CollectionSpeciesCardPage() {
       {entry ? (
         <>
           {entry.coverDisplayUrl && (
-            <SpeciesCover key={entry.coverDisplayUrl} name={title} scientific={entry.scientificName}
+            <SpeciesCover key={entry.coverDisplayUrl} name={title} scientific={names?.scientificName ?? null}
               photo={entry.coverDisplayUrl} observationId={entry.coverObservationId}
               lifting={!!entry.coverObservationId && liftSourceId === entry.coverObservationId && coverOrigin.current}
               rarity={entry.rarity} date={shortDate(entry.firstCollectedAt)} zoom={() => setZoom(true)}
@@ -175,10 +183,11 @@ export default function CollectionSpeciesCardPage() {
               }} />
           )}
           {zoom && entry.coverDisplayUrl && <PhotoViewer src={entry.coverDisplayUrl} name={title}
-            caption={entry.scientificName ?? undefined} close={() => setZoom(false)} />}
+            caption={names?.scientificName ?? undefined} close={() => setZoom(false)} />}
           {taxonomy && <p className="field-only field-classification">{taxonomy}</p>}
           <div className="species-card-marks">
-            <span className={`rarity-badge rarity-${entry.rarity}`}>{rarityLabel(entry.rarity)}</span>
+            {entry.rarity && <span className={`rarity-badge rarity-${entry.rarity}`}>{rarityLabel(entry.rarity)}</span>}
+            {node && <span className="muted">{taxonRankLabel(node.rank)}</span>}
             <span className="muted">
               {t("collection.speciesFirstCollected", { date: shortDate(entry.firstCollectedAt) })}
             </span>

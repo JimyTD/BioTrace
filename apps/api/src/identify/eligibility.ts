@@ -55,6 +55,9 @@ function looksHuman(result: IdentifyResult): boolean {
   if (/人类|真人/.test(common)) return true;
   const genus = result.taxonomy.genus?.name_la?.trim().toLowerCase() ?? "";
   if (genus === "homo") return true;
+  // A repeated genus can be ambiguous in the legacy one-name view.
+  if (result.lineage?.some(row => row.rank === "genus" &&
+    (row.name_la || row.la || row.scientific_name || row.name)?.trim().toLowerCase() === "homo")) return true;
   return false;
 }
 

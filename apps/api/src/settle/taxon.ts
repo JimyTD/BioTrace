@@ -1,4 +1,6 @@
 import { env } from "../env.js";
+import { isTaxonId, parseCatalogTaxon, type AcceptedTaxonomy } from "../taxonomy/contract.js";
+export { parseCatalogTaxon, type CatalogTaxon } from "../taxonomy/contract.js";
 import {
   TAXONOMY_RANKS,
   emptyTaxonomy,
@@ -24,20 +26,29 @@ export function parseTaxonomy(json: string | null | undefined): Taxonomy | null 
   }
 }
 
-/** 图鉴展示学名：GBIF 键优先，否则识图原串。 */
+/** 新版读已确认的学名，旧版仍兼容以学名为键的记录。 */
 export function collectionScientificName(obs: {
   taxonKey?: string | null;
   scientificName?: string | null;
+  acceptedTaxonomyJson?: string | null;
 }) {
-  return obs.taxonKey?.trim() || obs.scientificName || null;
+  const key = obs.taxonKey?.trim();
+  if (isTaxonId(key)) {
+    const selected = parseCatalogTaxon(obs.acceptedTaxonomyJson);
+    return selected?.taxonId === key ? selected.name : obs.scientificName || null;
+  }
+  return key || obs.scientificName || null;
 }
 
 /** 收集树分类链：有骨架用骨架，否则识图。 */
 export function parseCollectionTaxonomy(obs: {
   acceptedTaxonomyJson?: string | null;
   taxonomyJson?: string | null;
-}) {
-  return parseTaxonomy(obs.acceptedTaxonomyJson) ?? parseTaxonomy(obs.taxonomyJson);
+}): AcceptedTaxonomy | null {
+  const accepted = parseTaxonomy(obs.acceptedTaxonomyJson);
+  const selected = parseCatalogTaxon(obs.acceptedTaxonomyJson);
+  if (accepted && selected) return { ...accepted, bt: selected };
+  return accepted ?? parseTaxonomy(obs.taxonomyJson);
 }
 
 /** 开包之后必须有值：GBIF 骨架，或识图原文。null 只表示还没走过开包解析（旧行）。 */

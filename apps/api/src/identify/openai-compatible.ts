@@ -12,7 +12,7 @@ function fetchInit(): RequestInit {
   return init;
 }
 
-function imageDataUrl(mimeType: string, bytes: Buffer): string {
+export function imageDataUrl(mimeType: string, bytes: Buffer): string {
   return `data:${mimeType};base64,${bytes.toString("base64")}`;
 }
 
@@ -47,9 +47,18 @@ export async function identifyWithOpenAICompatible(
   creds: OpenAICompatibleCreds,
 ): Promise<IdentifyResult> {
   const bytes = await readFile(input.imagePath);
+  return extractIdentifyJson(await callOpenAICompatibleVision(
+    creds, buildIdentifyPrompt(input), imageDataUrl(input.mimeType, bytes),
+  ));
+}
+
+export async function callOpenAICompatibleVision(
+  creds: OpenAICompatibleCreds, prompt: string, imageUrl: string, signal?: AbortSignal,
+): Promise<string> {
   const url = chatCompletionsUrl(creds.baseUrl);
   const res = await undiciFetch(url, {
     ...fetchInit(),
+    ...(signal ? { signal, redirect: "error" as const } : {}),
     method: "POST",
     headers: {
       Authorization: `Bearer ${creds.apiKey}`,
@@ -62,10 +71,10 @@ export async function identifyWithOpenAICompatible(
         {
           role: "user",
           content: [
-            { type: "text", text: buildIdentifyPrompt(input) },
+            { type: "text", text: prompt },
             {
               type: "image_url",
-              image_url: { url: imageDataUrl(input.mimeType, bytes) },
+              image_url: { url: imageUrl },
             },
           ],
         },
@@ -87,5 +96,5 @@ export async function identifyWithOpenAICompatible(
 
   const text = contentToText(data.choices?.[0]?.message?.content);
   if (!text.trim()) throw new Error("OpenAI-compatible returned empty content");
-  return extractIdentifyJson(text);
+  return text;
 }

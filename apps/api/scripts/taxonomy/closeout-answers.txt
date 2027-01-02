@@ -1,0 +1,95 @@
+Oppioidea|广c常10|SR/SSR|0|SR|SR|L|组|按已评分常见成员的可见口径
+Roestelia|区c斑11|SR/SSR|0|SSR|SSR|L|组|锈孢子阶段限寄主与时节
+Owingsia|僻|不沿用冲突旧名的独立事实
+Leptura|广c斑01|SR/SSR|+|SR|SR|M|组|花期查访林缘花序
+Solitaria|?d?10|UR|0|UR|UR|L|缺|小型水生附着动物需仔细观察
+Coloniales|?d?10|UR|0|UR|UR|L|缺|只用附着习性不借群体特征
+Orosphaeridae|?e?10|UR/LR|0|UR|UR|L|缺|海洋微体需要专门观察条件
+Melanoleuca tabularis|僻|不套用平菇栽培经验
+Radulum|僻|同名异链缺独立依据
+Sphaeria|僻|旧广义属范围无法直接借用
+Dendriscocaulon|僻|缺当前窄义型独立分布认识
+Fellodistomatidae|?e?10|UR/LR|0|UR|UR|L|组|按微小内寄生虫本体判断
+Hohenbuehelia silvana|僻|缺本种独立认知
+Psilocybe aurantiaca|僻|旧名证据不能用于现节点
+Agaricus lapidescens|僻|不套用旧药用名的可见性
+Sporisorium sacchari|僻|相似病征不表示见到本种
+Polyporus lipsiensis|僻|不借用异名对象观察机会
+Rhizoctonia solani|广d斑10|SSR/UR|0|UR|UR|L|缺|只见植物症状不等于见到菌体
+Peronospora farinosa|区d斑11|SSR/UR|0|UR|UR|L|缺|需看寄主上实际霉层
+Macrolepiota albuminosa|僻|原俗名与现节点关系不清
+Pholiota pudica|僻|不将另一属的观察事实迁入
+Achnatherum calamagrostis|?c斑10|SR/SSR|0|SSR|SSR|L|缺|岩坡草本与周边同形草混杂
+Numata|僻|缺该属麦蛾独立认识
+Paralacydes|僻|不借旧卷其他科的生态描述
+Neolitsea cassia|僻|不借用商品肉桂接触率
+Kallima sylvia|僻|缺独立依据不借用异属旧卷
+Anoplophora malasiaca|区c斑11|SR/SSR|0|SSR|SSR|L|缺|按长角甲虫本体查寄主树
+Himantura microphthalma|僻|不沿用另一魟种的体型和分布
+Nephotettix apicalis|僻|缺同属近似种以外的认识
+Machuella|?d?10|SSR/UR|0|UR|UR|L|组|微小甲螨需专项观察
+Brachyiulini|?c斑10|SR/SSR|0|SSR|SSR|L|组|地表枯落物间需贴近寻找
+Spongaster pentas|?e?10|UR/LR|0|LR|LR|L|缺|海洋微体难见且现生记录存疑
+Stenodus leucichthys|外e极1?|LR|+|LR|LR|L|缺|限狭义北鲑不合并其他成员
+Hippopotamidae|外c常00|SSR/UR|+|UR|UR|M|组|非洲水域可见聚群河马
+Hippopotamus|外c常00|SSR/UR|+|UR|UR|M|组|需在非洲合适河湖观察
+Hippopotamus amphibius|外c常00|SSR/UR|+|UR|UR|H|自|非洲适宜水域常成群露头
+Tachyglossus|外c斑10|SSR/UR|+|UR|UR|M|组|澳洲地面独行不易撞见
+Tachyglossus aculeatus|外c斑10|SSR/UR|+|UR|UR|M|自|林地灌丛隐蔽独行
+Phyllomedusidae|外d斑11|UR|+|UR|UR|M|组|美洲雨林水边夜寻叶栖蛙
+Agalychnis|外d斑11|UR|+|UR|UR|M|组|暖湿夜间找水边枝叶
+Agalychnis callidryas|外d斑11|UR|+|UR|UR|M|自|中美洲水边夜寻红眼树蛙
+Victoria|区c斑01|SR/SSR|+|SSR|SSR|M|组|暖季植物园池中可见巨叶
+Victoria amazonica|区c斑01|SR/SSR|+|SSR|SSR|L|缺|季节性栽培且同属杂交种多
+Rafflesia|外d稀01|UR/LR|+|UR|UR|M|组|需赶热带林中短暂花期
+Rafflesia arnoldi|外e稀01|UR/LR|+|LR|LR|M|自|特定林区且开花窗口短
+Dionaea|广c斑00|SR/SSR|+|SSR|SSR|M|组|食虫植物栽培群体可观察
+Dionaea muscipula|广c斑00|SR/SSR|+|SSR|SSR|M|自|栽培活株有醒目捕虫夹
+Amanita phalloides|?c斑11|SSR/UR|0|SSR|SSR|L|缺|适宜林地季节性出菇
+Scarabaeidae|广b常00|R/SR|0|R|R|H|组|绿地花树与灯下均有常见成员
+Dynastinae|区c斑01|SR/SSR|+|SR|SR|M|组|暖季夜间林缘灯下可遇
+Dynastini|区c斑01|SR/SSR|+|SSR|SSR|M|组|暖季夜间寻访树液或灯下
+Dynastina|外d斑01|SSR/UR|+|UR|UR|L|缺|热带美洲大型兜虫季节性活动
+Dynastes|外d斑01|UR|+|UR|UR|M|组|美洲林区夜间活动
+Dynastes (Dynastes)|外d斑01|UR|+|UR|UR|M|组|热带美洲林地夜间观察
+Dynastes hercules|外d稀01|UR/LR|+|UR|UR|M|自|热带林地夜寻大型兜虫
+Cetoniinae|广b斑01|R/SR|+|SR|SR|M|组|暖季花序和熟果吸引成虫
+Goliathini|区c斑01|SR/SSR|+|SSR|SSR|L|缺|访花或树液处可遇部分类群
+Goliathina|外d斑01|SSR/UR|+|UR|UR|L|缺|部分热带大型花金龟活动集中
+Goliathus|外d斑01|UR|+|UR|UR|M|组|非洲林地树液果实附近活动
+Goliathus goliatus|外d斑01|UR|+|UR|UR|M|自|非洲热带林区大体型成虫
+Megasoma|外d斑01|UR|+|UR|UR|M|组|美洲热带林地夜间活动
+Megasoma elephas|外d稀01|UR/LR|+|UR|UR|M|自|热带林区成虫期夜间寻找
+Crocodylidae|区c斑00|SSR/UR|+|SSR|SSR|M|组|适宜热带水域可观察晒背个体
+Crocodylus|区c斑00|SSR/UR|+|SSR|SSR|M|组|热带湿地岸线可观察
+Crocodylus niloticus|外c斑00|SSR/UR|+|UR|UR|M|自|非洲水域适宜河岸晒背
+Pelodryadidae|外c斑01|SSR/UR|+|SSR|SSR|M|组|澳洲湿润地区夜间可遇
+Pelodryadinae|外c斑01|SSR/UR|+|SSR|SSR|M|组|澳洲宅旁亦有树蛙活动
+Ranoidea|外c斑01|SSR/UR|+|SSR|SSR|M|组|澳洲湿润夜间园地可见
+Ranoidea caerulea|外c斑01|SSR/UR|+|SSR|SSR|M|自|澳洲近人居处雨夜能见
+Roestelia levis|僻|仅掌握该支共性无独立认识
+Roestelia koreaensis|僻|仅掌握该支共性无独立认识
+Roestelia fenzeliana|僻|仅掌握该支共性无独立认识
+Owingsia umbellifera|僻|仅掌握该支共性无独立认识
+Roestelia cunninghamianum|僻|仅掌握该支共性无独立认识
+Roestelia nanwutaiana|僻|仅掌握该支共性无独立认识
+Roestelia magna|僻|仅掌握该支共性无独立认识
+Lyroppiidae|僻|仅掌握该支共性无独立认识
+Machadobelbidae|僻|仅掌握该支共性无独立认识
+Sinineobucephalopsis sinipercae|僻|仅掌握该支共性无独立认识
+Senectoppia|僻|仅掌握该支共性无独立认识
+Sinineobucephalopsis proeilecitha|僻|仅掌握该支共性无独立认识
+Lyroppia|僻|仅掌握该支共性无独立认识
+Sinineobucephalopsis postlecitha|僻|仅掌握该支共性无独立认识
+Machaclobelba|僻|仅掌握该支共性无独立认识
+Hammerella|僻|仅掌握该支共性无独立认识
+Sinineobucephalopsis macrocirrus|僻|仅掌握该支共性无独立认识
+Typosyllis aciculata subsp. orientalis|僻|仅掌握该支共性无独立认识
+Sinogastromyzontrema guangxiense|僻|仅掌握该支共性无独立认识
+Lyroppia delicata|僻|仅掌握该支共性无独立认识
+Longigula papillus|僻|仅掌握该支共性无独立认识
+Longigula auris|僻|仅掌握该支共性无独立认识
+Machaclobelba bifurcata|僻|仅掌握该支共性无独立认识
+Senectoppia pectinata|僻|仅掌握该支共性无独立认识
+Hammerella rostroreticulata|僻|仅掌握该支共性无独立认识
+Hammerella pectinata|僻|仅掌握该支共性无独立认识

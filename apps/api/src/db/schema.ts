@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer, real, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
+import { check, sqliteTable, text, integer, real, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
@@ -94,7 +95,7 @@ export const observations = sqliteTable(
     notes: text("notes"),
     error: text("error"),
     settleTier: text("settle_tier", { enum: ["full", "weak", "none"] }),
-    /** Tier code from rarity module (default N/R/SR/UR; not hard-capped to four). */
+    /** Current grade from the pinned catalogue. No historical score or model answer. */
     rarity: text("rarity"),
     countryCode: text("country_code"),
     /**
@@ -107,7 +108,7 @@ export const observations = sqliteTable(
     alertIntroduced: integer("alert_introduced", { mode: "boolean" }),
     taxonKey: text("taxon_key"),
     /**
-     * GBIF 骨架拉丁叠识图中文；图鉴/收集树用。观察展示仍走 taxonomyJson。
+     * 当前名录的完整父链与固定档版本。识图原文单独保留在 taxonomyJson。
      * 旧行可空。
      */
     acceptedTaxonomyJson: text("accepted_taxonomy_json"),
@@ -178,7 +179,7 @@ export const collectionEntries = sqliteTable(
 
 /**
  * 宠物图鉴：收录单位 = (userId, taxonKey)，只收 domesticated 观察。
- * 稀有度来自驯化卷（只升不降）。
+ * 稀有度与同一节点的驯化身份固定档同步。
  * litBreedIdsJson / litFreeBreedsJson / unregisteredLit 是旧品种格留下的列，
  * 卡上已不再展示；写入空值，避免改表。
  */
@@ -203,26 +204,24 @@ export const petCollectionEntries = sqliteTable(
   (t) => [uniqueIndex("pet_collection_user_taxon").on(t.userId, t.taxonKey)],
 );
 
-/**
- * 稀有度缓存，键为 scaleVer|country|taxon，永久保存到后台删除或版本号升级。
- * 除最终档位外还留判据（得分、12 题答案、生效模型、采样次数）——
- * 只存一个档位字母的话，某条不合意时查不出它是哪档模型、按哪些答案判出来的。
- */
-export const rarityCache = sqliteTable("rarity_cache", {
-  cacheKey: text("cache_key").primaryKey(),
-  rarity: text("rarity").notNull(),
-  source: text("source").notNull(),
-  fetchedAt: integer("fetched_at", { mode: "timestamp_ms" }).notNull(),
-  score: real("score"),
-  /** 12 题合并后的三态答案 */
-  itemsJson: text("items_json"),
-  adjustmentsJson: text("adjustments_json"),
-  /** 实际出货的模型名；跨批降级时是逗号分隔的多个 */
-  model: text("model"),
-  samples: integer("samples"),
-  listLevel: text("list_level"),
-  reasonsJson: text("reasons_json"),
-});
+/** Same schema as taxonomy/binding.ts. Only the active version and redirects are persisted. */
+export const catalogueBinding = sqliteTable("catalogue_binding", {
+  singleton: integer("singleton").primaryKey(),
+  version: text("version").notNull(),
+  gradeVersion: text("grade_version").notNull(),
+}, t => [check("current_only", sql`${t.singleton} = 1`)]);
+
+export const collectionRedirects = sqliteTable("collection_redirects", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  oldForm: text("old_form", { enum: ["O", "D"] }).notNull(),
+  oldId: text("old_id").notNull(),
+  taxonKey: text("taxon_key").notNull(),
+  identity: text("identity", { enum: ["O", "D"] }).notNull(),
+}, t => [
+  primaryKey({ columns: [t.userId, t.oldForm, t.oldId] }),
+  check("valid_old_form", sql`${t.oldForm} IN ('O','D')`),
+  check("valid_current_form", sql`${t.identity} IN ('O','D')`),
+]);
 
 /** One-time password-reset OTP tokens (store hash only). */
 export const passwordResetTokens = sqliteTable("password_reset_tokens", {
@@ -291,7 +290,6 @@ export type SharedCollectionCredit = typeof sharedCollectionCredits.$inferSelect
 export type Observation = typeof observations.$inferSelect;
 export type CollectionEntry = typeof collectionEntries.$inferSelect;
 export type PetCollectionEntry = typeof petCollectionEntries.$inferSelect;
-export type RarityCacheRow = typeof rarityCache.$inferSelect;
 export type PasswordResetToken = typeof passwordResetTokens.$inferSelect;
 export type IdentifyDailyUsage = typeof identifyDailyUsage.$inferSelect;
 export type AdminUser = typeof adminUsers.$inferSelect;

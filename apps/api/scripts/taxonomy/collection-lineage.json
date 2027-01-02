@@ -1,0 +1,17 @@
+{
+  "version": "biotrace-cn-global-preview-5-zh3",
+  "source": "ncbi-20270101",
+  "sha256": "bb99699a53b17206c1e2b992a8c2bdb593a13bb3428dfe9f91d99732fdbb5ff0",
+  "formerFamily": "Eumenidae",
+  "reason": "COL CDVRC and GBIF 1310500 retain a different parent. Adopt the NCBI placement of this genus only. Preserve both family concepts and all existing IDs.",
+  "chain": [
+    ["7438", "family", "Vespidae", "胡蜂科"],
+    ["7455", "subfamily", "Polistinae", "长脚蜂亚科"],
+    ["76984", "tribe", "Polistini", "长脚蜂族"],
+    ["7456", "genus", "Polistes", "长脚蜂属"]
+  ],
+  "reviews": {
+    "Polistinae": "55|广b常10|R/SR|0|R|R|M|组|包含檐下筑巢和花丛活动的长脚蜂",
+    "Polistini": "56|广b常10|R/SR|0|R|R|M|组|长脚蜂成员常在屋檐花丛活动"
+  }
+}

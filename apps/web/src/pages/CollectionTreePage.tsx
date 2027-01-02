@@ -3,7 +3,8 @@
  *
  * ── URL 设计：单节点 id，不是路径链 ────────────────────────
  *   /collection/tree              全树
- *   /collection/tree/2%3AAves     聚焦鸟纲
+ *   /collection/tree/bt_…        名录节点
+ *   /collection/tree/2%3AAves     旧鸟纲链接
  *
  * 旧实现用拉丁名链（/tree/Animalia/Chordata/Aves）。改成单 id 的理由：
  *   · 3D 树的展开只需要知道焦点，父链能从数据推出来（chainOf）
@@ -22,7 +23,8 @@ import { countTreeKingdoms } from "../treeBuild";
 import { CollectionTreeIndex } from "../components/CollectionTreeIndex";
 import { FieldIcon } from "../components/FieldIcon";
 import { prefersReducedMotion } from "../motion";
-import { buildSpeciesTree, RANKS, toTreeCollectible, type TreeCollectible } from "../tree/treeModel";
+import { useCatalogueBrowser } from "../tree/useCatalogueBrowser";
+import { buildSpeciesTree, RANKS, resolveTreeNode, toTreeCollectible, type TreeCollectible } from "../tree/treeModel";
 
 const LivingTree = lazy(() => import("../components/LivingTree"));
 
@@ -46,17 +48,18 @@ function sameTreeEntries(a: TreeCollectible[], b: TreeCollectible[]) {
       left.taxonKey !== right.taxonKey ||
       left.commonName !== right.commonName ||
       left.scientificName !== right.scientificName ||
+      left.sightingCount !== right.sightingCount ||
       left.coverObservationId !== right.coverObservationId ||
       left.coverDisplayUrl !== right.coverDisplayUrl
     )
       return false;
     if (
       left.taxonomy !== right.taxonomy &&
-      RANKS.some((rank) => {
+      (JSON.stringify(left.taxonomy?.bt) !== JSON.stringify(right.taxonomy?.bt) || RANKS.some((rank) => {
         const x = left.taxonomy?.[rank],
           y = right.taxonomy?.[rank];
         return x?.name_la !== y?.name_la || x?.name_zh !== y?.name_zh;
-      })
+      }))
     )
       return false;
   }
@@ -70,7 +73,7 @@ function mergeTreeEntries(wild: CollectionEntry[], pets: PetCollectionEntry[]): 
 export default function CollectionTreePage({ userId }: { userId: string }) {
   const splat = useParams()["*"];
   const focusId = useMemo(() => {
-    const raw = (splat ?? "").split("/").filter(Boolean)[0];
+    const raw = (splat ?? "").split("/").filter(Boolean).join("/");
     // useParams 已经解码，保留学名中可能出现的字面百分号。
     return raw || null;
   }, [splat]);
@@ -94,7 +97,10 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
     setUnavailable(true);
     setIndexed(true);
   }, []);
-  const indexTree = useMemo(() => (indexed ? buildSpeciesTree(entries) : null), [entries, indexed]);
+  const [browseEnabled,setBrowseEnabled] = useState(false);
+  const browser=useCatalogueBrowser(browseEnabled,indexed,focusId);
+  const indexTree = useMemo(() => (indexed ? buildSpeciesTree(entries,browser.paths) : null),
+    [entries,indexed,browser.paths]);
   const leave = () => navigate("/collection");
 
   useEffect(() => {
@@ -103,6 +109,7 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
       .then(([col, pets]) => {
         if (!active) return;
         const next = mergeTreeEntries(col.entries, pets.entries);
+        setBrowseEnabled(Boolean(col.browseCatalogue));
         setEntries((prev) => (sameTreeEntries(prev, next) ? prev : next));
         rememberCollection(userId, {
           entryCount: col.entries.length + pets.entries.length,
@@ -128,7 +135,7 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
       leave();
       return;
     }
-    const parent = indexTree?.byId.get(focusId)?.parent;
+    const parent = indexTree && resolveTreeNode(indexTree, focusId)?.parent;
     onFocusChange(parent && parent.lvl >= 0 ? parent.id : null);
   }
   useBackClose(up, indexed);
@@ -152,7 +159,7 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
         boot
       ) : indexTree ? (
         <>
-          <CollectionTreeIndex tree={indexTree} {...view} />
+          <CollectionTreeIndex tree={indexTree} browser={browser} {...view} />
           <div className="tree-static-controls">
             <button type="button" onClick={up}>
               ← {t("common.back")}
@@ -172,6 +179,7 @@ export default function CollectionTreePage({ userId }: { userId: string }) {
             userId={userId}
             initialEntry={origin && !origin.indexed && origin.focusId === focusId ? origin.entry : undefined}
             entries={entries}
+            browse={browser.paths}
             onLeave={leave}
             onIndex={() => setIndexed(true)}
             onFallback={fallback}

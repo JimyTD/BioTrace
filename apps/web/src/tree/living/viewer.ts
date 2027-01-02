@@ -77,7 +77,7 @@ export function createViewer(
   }
   function lightFor(view: View, heading: number, pitch: number) {
     const state = view.bearing?.(heading, pitch) ?? { wind: [0, 0, 0, 0], sun: heading };
-    return { ...state, inner: view.node === root ? 0 : 1, warmth: view.warmth };
+    return { ...state, inner: view.visible ? 1 : 0, warmth: view.warmth };
   }
   function draw() {
     const light = lightFor(scene, pan, tilt);
@@ -114,7 +114,7 @@ export function createViewer(
         if (tour) advanceTour(now);
         else if (now > resumeAt && !pinned) {
           const ease = smooth((now - resumeAt) * 0.001);
-          if (scene.node === root) pan += dt * 0.055 * ease;
+          if (!scene.visible) pan += dt * 0.055 * ease;
           else {
             const next = 0.047 * Math.sin(seconds * 0.25) + 0.013 * Math.sin(seconds * 0.44);
             pan += (next - offset) * ease;
@@ -227,7 +227,7 @@ export function createViewer(
     }
     const hold = scene.circuit ? Math.min(4.6, 2.25 + 0.085 * Math.abs(tour.step)) : 2.25;
     const u = Math.min(1, (now - tour.at) / (hold * 1000));
-    if (scene.node !== root) {
+    if (scene.visible) {
       pan = tour.pan + tour.step * smooth(u) + 0.2 * Math.sin(2 * u * Math.PI) * Math.sin(u * Math.PI);
       tilt = tour.tilt + 0.052 * Math.sin(u * Math.PI);
     } else pan = tour.pan + 0.055 * (now - tour.at) * 0.001;
@@ -247,7 +247,7 @@ export function createViewer(
   function travel(old: View, child: View, reverse: boolean, done: () => void) {
     const site = old.targets.find((o) => o.node === child.node)!,
       s = site.s,
-      outer = old.node === root;
+      outer = !old.visible;
     const duration = reduce ? 0 : 2800;
     const origin = outer ? base.map((v, i) => site.p[i] - s * v) : site.origin!;
     const alignment = outer ? 0 : old.circuit ? old.displacement!(site, old.angle) : old.angle;
@@ -481,7 +481,7 @@ export function createViewer(
     const from = pan,
       alt = tilt;
     let d: number;
-    if (scene.node === root) {
+    if (!scene.visible) {
       // Take the shortest arc to bring the kingdom's anchor to the front.
       const turn = Math.atan2(-site.p[0], site.p[2]) + 0.24 - from;
       d = Math.atan2(Math.sin(turn), Math.cos(turn));
@@ -491,12 +491,12 @@ export function createViewer(
     }
     pinned = site;
     tween(
-      snap ? 0 : Math.min(1600, 330 + Math.abs(d) * (scene.node === root ? 275 : 97)),
+      snap ? 0 : Math.min(1600, 330 + Math.abs(d) * (scene.visible ? 97 : 275)),
       (t) => {
         pan = from + d * smooth(t);
         tilt =
           alt * (1 - smooth(t)) -
-          (scene.node === root ? 0 : 0.105 * Math.sin(t * Math.PI) * Math.min(1, Math.abs(d)));
+          (scene.visible ? 0.105 * Math.sin(t * Math.PI) * Math.min(1, Math.abs(d)) : 0);
         draw();
       },
       () => {
@@ -520,7 +520,7 @@ export function createViewer(
     const dy = ((e.clientY - drag.y) * 844) / canvas.clientHeight;
     if (Math.hypot(dx, dy) > 5) dismissPreview();
     pan =
-      scene.node === root
+      !scene.visible
         ? drag.pan + dx * 0.006
         : scene.circuit
           ? drag.pan + dx / 88

@@ -1,5 +1,5 @@
-import { t, formatRank } from "@biotrace/messages";
-import { RANKS, chainOf, orderKids, type SpeciesTree, type TreeCollectible, type TreeNode } from "../treeModel";
+import { t } from "@biotrace/messages";
+import { chainOf, orderKids, rankLabel, type SpeciesTree, type TreeCollectible, type TreeNode } from "../treeModel";
 import type { AtlasCamera } from "../TreeScene";
 const order = new WeakMap<TreeNode, TreeNode[]>();
 export function children(n: TreeNode) {
@@ -7,10 +7,10 @@ export function children(n: TreeNode) {
   return order.get(n)!;
 }
 export function countOf(n: TreeNode) {
-  const groups = RANKS.map(() => 0);
-  for (const c of n.ch) if (c.src !== "filler") groups[c.lvl]++;
-  return groups
-    .flatMap((count, i) => (count ? [t("tree3d.childGroup", { count, rank: formatRank(RANKS[i]) })] : []))
+  const groups = new Map<string, number>();
+  for (const c of n.ch) if (c.src !== "filler") groups.set(c.rank, (groups.get(c.rank) ?? 0) + 1);
+  return [...groups]
+    .map(([rank, count]) => t("tree3d.childGroup", { count, rank: rankLabel(rank) }))
     .join(" · ");
 }
 // One ticket per branch, including ancestors and leaves. Keep the history
@@ -40,7 +40,7 @@ export function tourPath(start: TreeNode) {
   }
   visit(start);
   const priority = (n: TreeNode) =>
-    (n.got ? 100 : 0) + n.lvl * 4 + (n.coverUrl ? 1 : 0) + (n.own.some((e) => e.track === "wild") ? 1 : 0);
+    (n.got ? 100 : 0) + chainOf(n).length * 4 + (n.coverUrl ? 1 : 0) + (n.own.some((e) => e.track === "wild") ? 1 : 0);
   const end = candidates.reduce((a, b) => (priority(a) >= priority(b) ? a : b));
   const path = chainOf(end);
   return path.slice(path.indexOf(start) + 1);

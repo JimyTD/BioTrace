@@ -8,7 +8,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { collectibleRankFromTier } from "../src/rarity/scale-rubric.js";
+import { collectibleRankFromTier } from "./legacy-scale-rubric.js";
 import {
   SCALE_ITEM_KEYS,
   SCALE_WEIGHTS,
@@ -16,7 +16,7 @@ import {
   rarityFromScore,
   scoreFromScale,
   type ScaleItemKey,
-} from "../src/rarity/scale-rubric.js";
+} from "./legacy-scale-rubric.js";
 
 type Tri = boolean | null;
 

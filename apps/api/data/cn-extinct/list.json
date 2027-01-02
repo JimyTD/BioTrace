@@ -1,9 +1,31 @@
 {
   "legal": {
-    "title": "IUCN 轴：EX / EW / CR（中国相关、有出处）",
-    "note": "评分名录轴，不问模型。EX / EW / CR（含功能灭绝）命中即 XR。EN / VU 尚未收录。整张红名单含 LC，那些不是 XR。"
+    "title": "有来源的灭绝与存续记录",
+    "note": "仅 EX 展示已灭绝。EW、FE 供存续专审参考。所有档位均取自离线固定表。"
   },
   "entries": [
+    {
+      "zh": "大鳞白鱼",
+      "scientificName": "Anabarilius macrolepis",
+      "status": "EX",
+      "kind": "species",
+      "source": {
+        "publisher": "生态环境部",
+        "url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202305/W020230522536559098623.pdf#page=265",
+        "citation": "中国生物多样性红色名录，淡水鱼类，第 1589 项。"
+      }
+    },
+    {
+      "zh": "异龙鲤",
+      "scientificName": "Cyprinus yilongensis",
+      "status": "EX",
+      "kind": "species",
+      "source": {
+        "publisher": "生态环境部",
+        "url": "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202305/W020230522536559098623.pdf#page=265",
+        "citation": "中国生物多样性红色名录，淡水鱼类，第 1590 项。"
+      }
+    },
     {
       "zh": "白鲟",
       "scientificName": "Psephurus gladius",
@@ -40,7 +62,7 @@
         "publisher": "IUCN Red List",
         "year": 2017,
         "url": "https://www.iucnredlist.org/species/12119/50362206",
-        "citation": "IUCN 仍为 CR (Possibly Extinct)。产品按功能灭绝收，走 XR，不跟 CR 活体走一级。"
+        "citation": "IUCN 评估为 CR (Possibly Extinct)。存续不确定，与已确认灭绝区分。"
       }
     }
   ]

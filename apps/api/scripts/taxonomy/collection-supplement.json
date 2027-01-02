@@ -1,0 +1,242 @@
+{
+  "source": "biotrace-collection-1",
+  "prior": "biotrace-cn-global-preview-4-zh1",
+  "version": "biotrace-cn-global-preview-5-zh1",
+  "newNodes": [
+    {
+      "id": "gbif-2023-4316648",
+      "name": "Lysiosquilla maculata",
+      "rank": "species",
+      "authority": "(Fabricius, 1793)",
+      "parent": "Lysiosquilla",
+      "family": "Lysiosquillidae",
+      "kingdom": "Animalia",
+      "basis": "GBIF Backbone 2023 4316648 accepted, 2214147 synonym"
+    }
+  ],
+  "aliases": [
+    [
+      "Pterorhinus sannio",
+      "Garrulax sannio",
+      "Swinhoe 1867, same family, GBIF 10598340 and 2493450, linked subordinate records 10993780 and 11099555"
+    ],
+    [
+      "Phoenicurus fuliginosus",
+      "Rhyacornis fuliginosa",
+      "Vigors 1831, same family, GBIF 7340992 / 6544559"
+    ],
+    [
+      "Zenopontonia imperator",
+      "Periclimenes imperator",
+      "BioTrace generic placement, Palaemonidae, Bruce 1967, materialized as Periclimenes in COL"
+    ],
+    [
+      "Lysiosquillina maculata",
+      "Lysiosquilla maculata",
+      "GBIF 2214147 points to 4316648"
+    ],
+    [
+      "Equus ferus caballus",
+      "Equus caballus",
+      "BioTrace horse at species resolution"
+    ],
+    [
+      "Canis familiaris",
+      "Canis lupus",
+      "Domestic dog at species resolution only"
+    ],
+    [
+      "Canis lupus familiaris",
+      "Canis lupus",
+      "Domestic dog at species resolution only"
+    ],
+    [
+      "Mustela putorius furo",
+      "Mustela putorius",
+      "Domestic ferret at species resolution only"
+    ],
+    [
+      "Mustela furo",
+      "Mustela putorius",
+      "Domestic ferret at species resolution only"
+    ]
+  ],
+  "retireLabel": [
+    [
+      "Lefroyothrips",
+      "马属",
+      "TaiCOL:2026-12-22:t0021606"
+    ]
+  ],
+  "domestic": [
+    [
+      "Canis familiaris",
+      "",
+      "Canis lupus"
+    ],
+    [
+      "Canis lupus familiaris",
+      "",
+      "Canis lupus"
+    ],
+    [
+      "Canis lupus subsp. familiaris",
+      "",
+      "Canis lupus"
+    ],
+    [
+      "Canis lupus",
+      "家犬",
+      "Canis lupus"
+    ],
+    [
+      "Canis lupus",
+      "家狗",
+      "Canis lupus"
+    ],
+    [
+      "Canis lupus",
+      "狗",
+      "Canis lupus"
+    ],
+    [
+      "Canis lupus",
+      "犬",
+      "Canis lupus"
+    ],
+    [
+      "Mustela furo",
+      "",
+      "Mustela putorius"
+    ],
+    [
+      "Mustela putorius furo",
+      "",
+      "Mustela putorius"
+    ],
+    [
+      "Mustela putorius subsp. furo",
+      "",
+      "Mustela putorius"
+    ],
+    [
+      "Mustela putorius",
+      "蒙眼貂",
+      "Mustela putorius"
+    ],
+    [
+      "Equus ferus caballus",
+      "",
+      "Equus caballus"
+    ],
+    [
+      "Bos taurus",
+      "",
+      "Bos taurus"
+    ],
+    [
+      "Oryctolagus cuniculus",
+      "家兔",
+      "Oryctolagus cuniculus"
+    ],
+    [
+      "Oryctolagus cuniculus",
+      "垂耳兔",
+      "Oryctolagus cuniculus"
+    ],
+    [
+      "Cairina moschata",
+      "家养番鸭",
+      "Cairina moschata"
+    ],
+    [
+      "Cyprinus rubrofuscus",
+      "锦鲤",
+      "Cyprinus carpio"
+    ],
+    [
+      "Cyprinus carpio",
+      "锦鲤",
+      "Cyprinus carpio"
+    ]
+  ],
+  "labels": {
+    "Animalia": {
+      "O": {
+        "Halgerda batangas": "巴塘海牛",
+        "Polistes": "长脚蜂属",
+        "Suricata suricatta": "狐獴",
+        "Mycteria ibis": "黄嘴鹮鹳",
+        "Ascarosepion latimanus": "宽腕乌贼",
+        "Probosciger aterrimus": "棕榈凤头鹦鹉",
+        "Rhopilema": "海蜇属",
+        "Delphinapterus leucas": "白鲸",
+        "Ramphastos tucanus": "白胸巨嘴鸟",
+        "Pseudoceros scriptus": "墨迹假角涡虫",
+        "Ceratophrys cranwelli": "南美角花蟾",
+        "Dromaius novaehollandiae": "鸸鹋",
+        "Oryctolagus cuniculus": "穴兔",
+        "Tockus erythrorhynchus": "红嘴弯嘴犀鸟",
+        "Casuarius casuarius": "鹤鸵",
+        "Buceros rhinoceros": "马来犀鸟",
+        "Goura victoria": "维多利亚凤冠鸠",
+        "Eucrossorhinus dasypogon": "毯须鲨",
+        "Eclectus roratus": "折衷鹦鹉",
+        "Balearica pavonina": "黑冠鹤",
+        "Ara macao": "绯红金刚鹦鹉",
+        "Equus": "马属",
+        "Lysiosquilla maculata": "斑琴虾蛄",
+        "Periclimenes imperator": "帝王虾",
+        "Garrulax sannio": "白眉噪鹛",
+        "Ardea coromanda": "东方牛背鹭",
+        "Melopsittacus undulatus": "虎皮鹦鹉",
+        "Rhyacornis fuliginosa": "红尾水鸲",
+        "Stachyridopsis ruficeps": "红头穗鹛",
+        "Anas platyrhynchos": "绿头鸭"
+      },
+      "D": {
+        "Bos taurus": "家牛",
+        "Mustela putorius": "蒙眼貂",
+        "Cairina moschata": "家养番鸭",
+        "Melopsittacus undulatus": "家养虎皮鹦鹉"
+      }
+    },
+    "Plantae": {
+      "O": {
+        "Handroanthus impetiginosum": "紫花风铃木",
+        "Ephedra": "麻黄属",
+        "Ruellia simplex": "翠芦莉",
+        "Cirsium arvense": "田蓟"
+      }
+    }
+  },
+  "scoreTargets": {
+    "O": [
+      "Polistes",
+      "Epinephelus merra",
+      "Agave attenuata",
+      "Tambja morosa",
+      "Epinephelus lanceolatus",
+      "Histia flabellicornis",
+      "Pseudoceros scriptus",
+      "Ceratophrys cranwelli",
+      "Pseudoceros",
+      "Polyceridae",
+      "Thecacera picta",
+      "Oreochromis niloticus",
+      "Loricariidae",
+      "Nembrotha kubaryana",
+      "Lysiosquilla maculata",
+      "Ardea coromanda",
+      "Ruellia simplex",
+      "Zenopontonia",
+      "Cyprinus rubrofuscus"
+    ],
+    "D": [
+      "Bos taurus",
+      "Mustela putorius",
+      "Cairina moschata",
+      "Melopsittacus undulatus"
+    ]
+  }
+}

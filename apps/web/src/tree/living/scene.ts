@@ -146,7 +146,9 @@ export function makeScene(node: TreeNode, render: Pick<Renderer, "bake">): Scene
   let parts: number[][] = [[], [], [], []],
     indices: number[] = [];
   const targets: Site[] = [];
-  const near = node.id !== "root";
+  // 旧总览只有固定八个落点。若名录在界之上另有共同父级，复用可变分叉视图，避免漏枝。
+  const near = node.id !== "root" || node.ch.length !== kingdoms.length ||
+    !kingdoms.every(name => node.ch.some(child => child.la === name));
   function site(nd: TreeNode, p: Vec, s: number, slot: number) {
     targets.push({ node: nd, p, s, slot, order: targets.length });
   }

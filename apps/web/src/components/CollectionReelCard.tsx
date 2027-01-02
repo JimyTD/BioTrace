@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { hasMessage, t, type MessageKey } from "@biotrace/messages";
-import { speciesEntryName, type SpeciesIndexRow } from "../speciesSearch";
+import type { SpeciesIndexRow } from "../speciesSearch";
+import { taxonDisplay } from "../taxonDisplay";
 import { MeRowIcon } from "./MeRowIcon";
 
 export function CollectionReelCard({ entry, index, href = entry.href, origin = "/collection", onNavigate }: {
@@ -12,7 +13,9 @@ export function CollectionReelCard({ entry, index, href = entry.href, origin = "
   onNavigate?: () => void;
 }) {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const name = speciesEntryName(entry, t("detail.unnamed"));
+  const names = taxonDisplay(entry);
+  const name = names.title ?? t("detail.unnamed");
+  const latin = names.commonName ? names.scientificName : null;
   const rankKey = `rarity.${entry.rarity}`;
   const rankTitle = hasMessage(rankKey) ? t(rankKey as MessageKey) : entry.rarity ?? "";
   const photo = entry.coverDisplayUrl && entry.coverDisplayUrl !== failedUrl ? entry.coverDisplayUrl : null;
@@ -25,7 +28,7 @@ export function CollectionReelCard({ entry, index, href = entry.href, origin = "
     <div className="collection-reel-caption">
       <span className="collection-reel-name" title={name}>{name}</span>
       {entry.rarity ? <span className={`collection-reel-rank rarity-badge rarity-${entry.rarity}`} title={rankTitle}>{entry.rarity}</span> : null}
-      <span className="collection-reel-latin" title={entry.scientificName ?? undefined}>{entry.scientificName}</span>
+      <span className="collection-reel-latin" title={latin ?? undefined}>{latin}</span>
     </div>
   </Link>;
 }

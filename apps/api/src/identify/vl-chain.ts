@@ -11,7 +11,7 @@ import {
   tokenhubDirectAgent,
 } from "../llm/tokenhub.js";
 import type { ErrorKind } from "./health.js";
-import { chatCompletionsUrl, contentToText } from "./openai-compatible.js";
+import { chatCompletionsUrl, contentToText, imageDataUrl } from "./openai-compatible.js";
 import { buildIdentifyPrompt, extractIdentifyJson } from "./prompt.js";
 import type { IdentifyInput, IdentifyResult } from "./types.js";
 
@@ -54,10 +54,6 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-function imageDataUrl(mimeType: string, bytes: Buffer): string {
-  return `data:${mimeType};base64,${bytes.toString("base64")}`;
-}
-
 function quirksOf(model: string): VlQuirks {
   return MODEL_QUIRKS[model] ?? { temperature: 0.1, sendThinking: false };
 }
@@ -67,6 +63,7 @@ export async function callVlModel(
   model: string,
   text: string,
   imageUrl: string,
+  signal?: AbortSignal,
 ): Promise<string> {
   if (!env.tokenhubApiKey) throw new Error("TOKENHUB_API_KEY is not set");
   const quirks = quirksOf(model);
@@ -88,6 +85,7 @@ export async function callVlModel(
   }
   const res = await undiciFetch(chatCompletionsUrl(env.tokenhubBaseUrl), {
     dispatcher: tokenhubDirectAgent(),
+    ...(signal ? { signal, redirect: "error" as const } : {}),
     method: "POST",
     headers: {
       Authorization: `Bearer ${env.tokenhubApiKey}`,

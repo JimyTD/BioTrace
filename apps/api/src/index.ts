@@ -7,6 +7,7 @@ import { ensureBootstrapAdmin } from "./admin/auth.js";
 import { applyRuntimeSecrets } from "./admin/runtime-secrets.js";
 import type { Variables } from "./auth.js";
 import { migrate } from "./db/index.js";
+import { catalogueRoutes } from "./routes/catalogue.js";
 import { env } from "./env.js";
 import { providerSnapshot } from "./identify/health.js";
 import { identifyQueueSize } from "./jobs/identify-queue.js";
@@ -53,6 +54,7 @@ app.route("/api/app", appRoutes);
 app.route("/api/trips", tripRoutes);
 app.route("/api/observations", observationRoutes);
 app.route("/api/collection", collectionRoutes);
+app.route("/api/catalogue", catalogueRoutes);
 app.route("/api/files", fileRoutes);
 app.route("/api/map", mapRoutes);
 app.route("/api/admin", adminRoutes);
@@ -69,7 +71,13 @@ app.onError((err, c) => {
   return c.json({ error: t("error.server"), code: message }, 500);
 });
 
-await migrate();
+// Validate the entire pinned pair before the local API starts accepting writes.
+if (process.env.BIOTRACE_CATALOGUE_MODE?.trim()==="preview" && !process.env.DATABASE_URL) {
+  throw new Error("Preview requires a separate DATABASE_URL");
+}
+const { currentCatalogue } = await import("./taxonomy/runtime.js");
+const pinned = currentCatalogue();
+await migrate({ version: pinned.catalogue.version, gradeVersion: pinned.gradeVersion });
 await ensureBootstrapAdmin();
 
 serve({ fetch: app.fetch, port: env.port, hostname: env.host }, (info) => {

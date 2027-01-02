@@ -1,6 +1,7 @@
 import Fuse from "fuse.js";
 import { match, pinyin } from "pinyin-pro";
-import type { CollectionEntry, PetCollectionEntry, StatusTag } from "./api";
+import { isCatalogId, type CatalogTaxon, type CollectionEntry, type PetCollectionEntry, type StatusTag } from "./api";
+import { taxonDisplay, taxonText, type NamedTaxon } from "./taxonDisplay";
 
 export type SpeciesSort = "recent" | "rarity" | "name";
 
@@ -40,6 +41,8 @@ export type SpeciesIndexRow = {
   rowKey: string;
   href: string;
   track: "wild" | "pet";
+  catalogTaxon?: CatalogTaxon | null;
+  aliases?: string[];
   commonName: string | null;
   scientificName: string | null;
   coverDisplayUrl: string | null;
@@ -69,18 +72,35 @@ export function indexNamed<T extends { id: string; commonName: string | null; sc
 }
 
 export function indexSpecies(entry: SpeciesIndexRow): IndexedSpecies {
-  return indexNamed(entry);
+  const { commonName, scientificName } = taxonDisplay(entry);
+  return indexNamed({ ...entry, commonName, scientificName });
 }
 
 export function wildToIndexRow(entry: CollectionEntry): SpeciesIndexRow {
+  return toIndexRow(entry, "wild");
+}
+
+export function petToIndexRow(entry: PetCollectionEntry): SpeciesIndexRow {
+  return toIndexRow(entry, "pet");
+}
+
+function toIndexRow(entry: CollectionEntry | PetCollectionEntry, track: SpeciesIndexRow["track"]): SpeciesIndexRow {
+  const catalogTaxon = entry.taxonomy?.bt;
+  const { commonName, scientificName } = taxonDisplay(entry);
+  const aliases = catalogTaxon ? [
+    entry.commonName, entry.scientificName,
+    ...catalogTaxon.lineage.flatMap(node => [node.displayName, node.name]),
+  ].map(taxonText).filter((name): name is string => !!name && name !== commonName && name !== scientificName) : [];
   return {
     id: entry.id,
-    rowKey: `wild:${entry.id}`,
-    href: `/collection/species/${entry.id}`,
-    track: "wild",
+    rowKey: catalogTaxon ? `${catalogTaxon.identity}:${catalogTaxon.taxonId}` : `${track}:${entry.id}`,
+    href: track === "pet" ? `/collection/species/pet/${entry.id}` : `/collection/species/${entry.id}`,
+    track,
+    catalogTaxon,
+    aliases: [...new Set(aliases)],
     sightingCount: entry.sightingCount,
-    commonName: entry.commonName,
-    scientificName: entry.scientificName,
+    commonName,
+    scientificName,
     coverDisplayUrl: entry.coverDisplayUrl,
     updatedAt: entry.updatedAt,
     rarity: entry.rarity,
@@ -88,30 +108,28 @@ export function wildToIndexRow(entry: CollectionEntry): SpeciesIndexRow {
   };
 }
 
-export function petToIndexRow(entry: PetCollectionEntry): SpeciesIndexRow {
-  return {
-    id: entry.id,
-    rowKey: `pet:${entry.id}`,
-    href: `/collection/species/pet/${entry.id}`,
-    track: "pet",
-    sightingCount: entry.sightingCount,
-    commonName: entry.commonName,
-    scientificName: entry.scientificName,
-    coverDisplayUrl: entry.coverDisplayUrl,
-    updatedAt: entry.updatedAt,
-    rarity: entry.rarity,
-    tags: entry.tags,
-  };
+/** 未归一的旧卡不能按条数猜物种数。普通/驯化两项共享所属种。 */
+export function catalogDiversity(entries: readonly SpeciesIndexRow[]) {
+  if (!entries.length) return null;
+  const species = new Set<string>();
+  const subspecies = new Set<string>();
+  for (const { catalogTaxon: node } of entries) {
+    if (!node) return null;
+    if (node.speciesId) species.add(node.speciesId);
+    if (node.rank === "subspecies") subspecies.add(node.taxonId);
+  }
+  return { species: species.size, subspecies: subspecies.size };
 }
 
 function haystack(entry: {
   commonName: string | null;
   scientificName: string | null;
+  aliases?: string[];
   pinyin: string;
   pinyinCompact: string;
   initials: string;
 }): string {
-  return [entry.commonName, entry.scientificName, entry.pinyin, entry.pinyinCompact, entry.initials]
+  return [entry.commonName, entry.scientificName, entry.pinyin, entry.pinyinCompact, entry.initials, ...(entry.aliases ?? [])]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -150,6 +168,7 @@ export function filterNamed<T extends IndexedNamed<{ id: string; commonName: str
 ): T[] {
   const q = normalizeQuery(query);
   if (!q) return entries;
+  if (isCatalogId(q)) return [];
 
   const compact = q.replace(/\s+/g, "");
   const substringHits = entries.filter((e) => {
@@ -172,8 +191,8 @@ export function filterNamed<T extends IndexedNamed<{ id: string; commonName: str
   if (q.length <= 1 || !fuse) return substringHits;
 
   const fused = fuse.search(q).map((r) => r.item);
-  const seen = new Set(substringHits.map((e) => e.id));
-  return [...substringHits, ...fused.filter((e) => !seen.has(e.id))];
+  const seen = new Set(substringHits);
+  return [...substringHits, ...fused.filter((e) => !seen.has(e))];
 }
 
 export function filterSpecies(
@@ -202,11 +221,8 @@ export function sortSpecies<T extends SpeciesIndexRow>(entries: readonly T[], so
   return copy;
 }
 
-export function speciesEntryName(
-  entry: { commonName?: string | null; scientificName?: string | null; taxonKey?: string | null },
-  unnamed = "",
-): string {
-  return entry.commonName || entry.scientificName || entry.taxonKey || unnamed;
+export function speciesEntryName(entry: NamedTaxon, unnamed = ""): string {
+  return taxonDisplay(entry).title ?? unnamed;
 }
 
 export function raritiesInEntries(entries: { rarity?: string | null }[]): string[] {

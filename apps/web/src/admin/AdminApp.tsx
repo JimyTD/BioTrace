@@ -1,15 +1,9 @@
-import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
-import {
-  t,
-  formatRank,
-  formatScaleAdjustment,
-  formatScaleBatch,
-  formatScaleItemKey,
-  formatScaleListLevel,
-} from "@biotrace/messages";
-import { adminApi, type AdminUser, type RarityCacheEntry, type RarityCacheItem } from "./api";
+import { t } from "@biotrace/messages";
+import { adminApi, type AdminUser } from "./api";
+import { taxonRankLabel, taxonDisplay, taxonomyRows, type NamedTaxon } from "../taxonDisplay";
 import {
   auditActionLabel,
   auditTargetTypeLabel,
@@ -187,7 +181,6 @@ function Shell({
         </NavLink>
         <NavLink to="/admin/users">{t("admin.nav.users")}</NavLink>
         <NavLink to="/admin/observations">{t("admin.nav.observations")}</NavLink>
-        <NavLink to="/admin/rarity-cache">{t("admin.nav.rarityCache")}</NavLink>
         <NavLink to="/admin/secrets">{t("admin.nav.secrets")}</NavLink>
         <NavLink to="/admin/storage">{t("admin.nav.storage")}</NavLink>
         <NavLink to="/admin/audit">{t("admin.nav.audit")}</NavLink>
@@ -319,13 +312,6 @@ function Dashboard() {
         <div className="admin-card">
           <div className="label">{t("admin.storage.uploads")}</div>
           <div className="value">{bytes(storage?.uploadsBytes)}</div>
-        </div>
-        <div className="admin-card">
-          <div className="label">{t("admin.nav.rarityCache")}</div>
-          <div className="value">{Number(data.rarityCacheCount ?? 0)}</div>
-          <div className="admin-muted" style={{ marginTop: "0.35rem" }}>
-            <Link to="/admin/rarity-cache">{t("admin.rarityCache.open")}</Link>
-          </div>
         </div>
       </div>
 
@@ -694,11 +680,13 @@ function UserDetailPage() {
   );
 }
 
+type AdminObservation = Record<string, unknown> & NamedTaxon;
+
 function ObservationsPage() {
   const [status, setStatus] = useState("");
   const [email, setEmail] = useState("");
   const [hasError, setHasError] = useState(false);
-  const [items, setItems] = useState<Array<Record<string, unknown>>>([]);
+  const [items, setItems] = useState<AdminObservation[]>([]);
 
   async function load() {
     const params: Record<string, string> = {};
@@ -706,7 +694,7 @@ function ObservationsPage() {
     if (email.trim()) params.email = email.trim();
     if (hasError) params.hasError = "1";
     const r = await adminApi.observations(params);
-    setItems(r.items as Array<Record<string, unknown>>);
+    setItems(r.items as AdminObservation[]);
   }
 
   useEffect(() => {
@@ -747,6 +735,7 @@ function ObservationsPage() {
         <tbody>
           {items.map((o) => {
             const ex = explainObsError(o.error == null ? null : String(o.error));
+            const names = taxonDisplay(o);
             const userLabel = o.userEmail
               ? String(o.userEmail)
               : o.userId
@@ -768,7 +757,7 @@ function ObservationsPage() {
                 )}
               </td>
               <td>
-                {String(o.commonName ?? "")} {String(o.scientificName ?? "")}
+                {dash([names.commonName, names.scientificName].filter(Boolean).join(" "))}
               </td>
               <td>{ex.title}</td>
               <td>{formatAdminTime(o.updatedAt == null ? null : String(o.updatedAt))}</td>
@@ -798,7 +787,9 @@ function ObservationDetailPage() {
   }, [id]);
 
   if (!data) return <p className="admin-muted">{msg || t("app.loading")}</p>;
-  const o = data.observation as Record<string, unknown>;
+  const o = data.observation as AdminObservation;
+  const names = taxonDisplay(o);
+  const lineage = o.catalogTaxon ? taxonomyRows(null, o.catalogTaxon) : [];
   const owner = data.user as { id?: string; email?: string; displayName?: string | null } | null;
   const ex = explainObsError(o.error == null ? null : String(o.error));
   const coords =
@@ -826,12 +817,14 @@ function ObservationDetailPage() {
                 dash(o.userEmail)
               ),
             ],
-            [t("admin.obs.commonName"), dash(o.commonName)],
-            [t("admin.obs.scientificName"), dash(o.scientificName)],
+            [t("admin.obs.commonName"), dash(names.commonName)],
+            [t("admin.obs.scientificName"), dash(names.scientificName)],
+            ...(lineage.length ? [[t("detail.taxonomy"), lineage.map(row =>
+              `${taxonRankLabel(row.rank)} · ${row.primary}`).join(" / ")] as [string, string]] : []),
             [t("admin.obs.domesticated"), yesNo(o.domesticated)],
             [t("admin.obs.breedZh"), dash(o.breedZh)],
             [t("admin.obs.domEvidence"), dash(o.domEvidenceZh)],
-            [t("admin.obs.rank"), o.finestReliableRank ? formatRank(String(o.finestReliableRank)) : "—"],
+            [t("admin.obs.rank"), names.rank ? taxonRankLabel(names.rank) : "—"],
             [t("admin.obs.confidence"), confidence],
             [t("admin.obs.rarity"), rarityLabel(o.rarity == null ? null : String(o.rarity))],
             [t("admin.obs.settleTier"), settleTierLabel(o.settleTier == null ? null : String(o.settleTier))],
@@ -1393,297 +1386,6 @@ function AuditPage() {
   );
 }
 
-function RarityCachePage() {
-  const [q, setQ] = useState("");
-  const [items, setItems] = useState<RarityCacheItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [err, setErr] = useState("");
-  const [msg, setMsg] = useState("");
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [detail, setDetail] = useState<RarityCacheEntry | null>(null);
-
-  async function load(query = q) {
-    setErr("");
-    const r = await adminApi.rarityCache({ q: query.trim() });
-    setItems(r.items);
-    setTotal(r.total);
-  }
-
-  useEffect(() => {
-    load("").catch((e) => setErr(String(e.message ?? e)));
-  }, []);
-
-  async function toggleObs(key: string) {
-    if (expanded === key) {
-      setExpanded(null);
-      setDetail(null);
-      return;
-    }
-    setErr("");
-    const entry = await adminApi.rarityCacheEntry(key);
-    setExpanded(key);
-    setDetail(entry);
-  }
-
-  async function remove(key: string) {
-    if (!confirm(t("admin.rarityCache.deleteConfirm"))) return;
-    setBusyKey(key);
-    setErr("");
-    setMsg("");
-    try {
-      await adminApi.deleteRarityCache(key);
-      setMsg(t("admin.rarityCache.deleted"));
-      if (expanded === key) {
-        setExpanded(null);
-        setDetail(null);
-      }
-      await load();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function rescore(key: string) {
-    if (!confirm(t("admin.rarityCache.rescoreConfirm"))) return;
-    setBusyKey(key);
-    setErr("");
-    setMsg("");
-    try {
-      const r = await adminApi.rescoreRarityCache(key);
-      setMsg(
-        t("admin.rarityCache.rescored", {
-          previous: r.previousRarity ?? "—",
-          next: r.rarity,
-          obs: r.observationsUpdated,
-          col: r.collectionsUpdated,
-        }),
-      );
-      await load();
-      if (expanded === key) {
-        setDetail(await adminApi.rarityCacheEntry(key));
-      }
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function recompute() {
-    if (!confirm(t("admin.rarityCache.recomputeConfirm"))) return;
-    setBusyKey("+");
-    setErr("");
-    setMsg("");
-    try {
-      const r = await adminApi.recomputeRarityCache();
-      setMsg(
-        r.failed.length
-          ? t("admin.rarityCache.recomputeFailed", { done: r.processed })
-          : t("admin.rarityCache.recomputed", { done: r.processed, left: r.remaining }),
-      );
-      await load();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  async function clearAll() {
-    if (!confirm(t("admin.rarityCache.clearAllConfirm", { count: total }))) return;
-    setBusyKey("*");
-    setErr("");
-    setMsg("");
-    try {
-      await adminApi.clearRarityCache({ all: true });
-      setMsg(t("admin.rarityCleared"));
-      setExpanded(null);
-      setDetail(null);
-      await load();
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusyKey(null);
-    }
-  }
-
-  return (
-    <>
-      <h1>{t("admin.nav.rarityCache")}</h1>
-      <p className="admin-muted">{t("admin.rarityCache.hint")}</p>
-      <form
-        className="admin-toolbar"
-        onSubmit={(e) => {
-          e.preventDefault();
-          load().catch((ex) => setErr(String(ex.message ?? ex)));
-        }}
-      >
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t("admin.rarityCache.search")}
-          style={{ minWidth: "16rem" }}
-        />
-        <button type="submit">{t("admin.search")}</button>
-        <button type="button" onClick={() => void recompute()} disabled={busyKey !== null}>
-          {busyKey === "+" ? t("admin.rarityCache.recomputing") : t("admin.rarityCache.recompute")}
-        </button>
-        <button type="button" onClick={() => void clearAll()} disabled={busyKey !== null || total === 0}>
-          {t("admin.clearRarityCache")}
-        </button>
-        <span className="admin-muted">{t("admin.col.count")}: {total}</span>
-      </form>
-      <p className="admin-muted">{t("admin.rarityCache.recomputeHint")}</p>
-      {err ? <p className="admin-err">{err}</p> : null}
-      {msg ? <p className="admin-ok">{msg}</p> : null}
-      {items.length === 0 ? (
-        <p className="admin-muted">{t("admin.rarityCache.empty")}</p>
-      ) : (
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>{t("admin.rarityCache.taxon")}</th>
-              <th>{t("admin.rarityCache.country")}</th>
-              <th>{t("admin.obs.rarity")}</th>
-              <th>{t("admin.rarityCache.score")}</th>
-              <th>{t("admin.rarityCache.model")}</th>
-              <th>{t("admin.rarityCache.samples")}</th>
-              <th>{t("admin.rarityCache.source")}</th>
-              <th>{t("admin.rarityCache.fetchedAt")}</th>
-              <th>{t("admin.rarityCache.obsCount")}</th>
-              <th>{t("admin.col.action")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((row) => {
-              const busy = busyKey === row.cacheKey || busyKey === "*";
-              return (
-                <Fragment key={row.cacheKey}>
-                  <tr className={expanded === row.cacheKey ? "admin-row-active" : undefined}>
-                    <td>
-                      <div>{dash(row.taxonKey)}</div>
-                      <div className="admin-muted" style={{ wordBreak: "break-all" }}>
-                        {row.cacheKey}
-                      </div>
-                    </td>
-                    <td>{dash(row.countryCode)}</td>
-                    <td>{rarityLabel(row.rarity)}</td>
-                    <td>{row.score == null ? "—" : Math.round(row.score * 100) / 100}</td>
-                    <td>{dash(row.model)}</td>
-                    <td>{row.samples ?? "—"}</td>
-                    <td>{row.source}</td>
-                    <td>{formatAdminTime(row.fetchedAt)}</td>
-                    <td>{row.observationCount}</td>
-                    <td>
-                      <div className="admin-toolbar" style={{ margin: 0 }}>
-                        <button type="button" disabled={busy} onClick={() => void toggleObs(row.cacheKey)}>
-                          {expanded === row.cacheKey
-                            ? t("admin.rarityCache.hideObs")
-                            : t("admin.rarityCache.showObs")}
-                        </button>
-                        <button type="button" disabled={busy} onClick={() => void rescore(row.cacheKey)}>
-                          {busyKey === row.cacheKey
-                            ? t("admin.rarityCache.rescoring")
-                            : t("admin.rarityCache.rescore")}
-                        </button>
-                        <button type="button" disabled={busy} onClick={() => void remove(row.cacheKey)}>
-                          {t("admin.rarityCache.delete")}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                  {expanded === row.cacheKey && detail?.cacheKey === row.cacheKey ? (
-                    <tr>
-                      <td colSpan={10}>
-                        <RarityScaleDetail detail={detail} />
-                        {detail.observations.length === 0 ? (
-                          <p className="admin-muted">{t("admin.none")}</p>
-                        ) : (
-                          <table className="admin-table">
-                            <thead>
-                              <tr>
-                                <th>{t("admin.col.obsId")}</th>
-                                <th>{t("admin.obs.commonName")}</th>
-                                <th>{t("admin.obs.scientificName")}</th>
-                                <th>{t("admin.obs.rarity")}</th>
-                                <th>{t("admin.col.status")}</th>
-                                <th>{t("admin.obs.country")}</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {detail.observations.map((o) => (
-                                <tr key={o.id}>
-                                  <td>
-                                    <Link to={`/admin/observations/${o.id}`}>{o.id.slice(0, 8)}</Link>
-                                  </td>
-                                  <td>{dash(o.commonName)}</td>
-                                  <td>{dash(o.scientificName)}</td>
-                                  <td>{rarityLabel(o.rarity)}</td>
-                                  <td>{obsStatusLabel(o.status)}</td>
-                                  <td>{dash(o.countryCode)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        )}
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-    </>
-  );
-}
-
-/** 判据留痕：12 题答案 + 加减明细 + 模型理由。档位不合意时不用翻库就能看出哪一题答歪了。 */
-function RarityScaleDetail({ detail }: { detail: RarityCacheEntry }) {
-  const triLabel = (v: boolean | null) =>
-    v === true
-      ? t("admin.rarityCache.itemYes")
-      : v === false
-        ? t("admin.rarityCache.itemNo")
-        : t("admin.rarityCache.itemSkip");
-  const items = detail.items ? Object.entries(detail.items) : [];
-  const reasons = Object.entries(detail.reasons ?? {});
-  if (items.length === 0 && detail.adjustments.length === 0 && reasons.length === 0) return null;
-  return (
-    <div style={{ marginBottom: 12 }}>
-      {detail.listLevel ? (
-        <p className="admin-muted">
-          {t("admin.rarityCache.listLevel")}: {formatScaleListLevel(detail.listLevel)}
-        </p>
-      ) : null}
-      {detail.adjustments.length > 0 ? (
-        <p className="admin-muted">
-          {t("admin.rarityCache.adjustments")}:{" "}
-          {detail.adjustments.map((code) => formatScaleAdjustment(code)).join(" · ")}
-        </p>
-      ) : null}
-      {items.length > 0 ? (
-        <p className="admin-muted" style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px" }}>
-          {items.map(([key, value]) => (
-            <span key={key}>
-              {formatScaleItemKey(key)}：<strong>{triLabel(value)}</strong>
-            </span>
-          ))}
-        </p>
-      ) : null}
-      {reasons.map(([batch, reason]) => (
-        <p key={batch} className="admin-muted">
-          {formatScaleBatch(batch)}：{reason}
-        </p>
-      ))}
-    </div>
-  );
-}
-
 export default function AdminApp() {
   const [admin, setAdmin] = useState<AdminUser | null>(null);
   const [booting, setBooting] = useState(true);
@@ -1716,7 +1418,6 @@ export default function AdminApp() {
         <Route path="/admin/users/:id" element={<UserDetailPage />} />
         <Route path="/admin/observations" element={<ObservationsPage />} />
         <Route path="/admin/observations/:id" element={<ObservationDetailPage />} />
-        <Route path="/admin/rarity-cache" element={<RarityCachePage />} />
         <Route path="/admin/secrets" element={<SecretsPage />} />
         <Route path="/admin/storage" element={<StoragePage />} />
         <Route path="/admin/audit" element={<AuditPage />} />

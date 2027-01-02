@@ -52,7 +52,7 @@ function configured(id: ProviderId): boolean {
   return id === "gemini" ? Boolean(env.geminiApiKey) : Boolean(env.tokenhubApiKey);
 }
 
-async function recordCall(id: ProviderId, kind: "success" | "fail", errorKind?: ErrorKind) {
+export async function recordProviderCall(id: ProviderId, kind: "success" | "fail", errorKind?: ErrorKind) {
   try {
     await bumpProviderStat(id, kind);
     if (id === "gemini" && errorKind === "daily_exhausted") {
@@ -71,13 +71,13 @@ async function callGemini(input: IdentifyInput): Promise<IdentifyResult> {
   try {
     const result = await identifyWithGemini(input);
     markProviderOk("gemini");
-    await recordCall("gemini", "success");
+    await recordProviderCall("gemini", "success");
     return result;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const kind = applyError("gemini", message);
     if (kind !== "no_key") {
-      await recordCall("gemini", "fail", kind);
+      await recordProviderCall("gemini", "fail", kind);
     }
     throw err instanceof Error ? err : new Error(message);
   }
@@ -91,13 +91,13 @@ async function callTokenhub(input: IdentifyInput): Promise<{ result: IdentifyRes
   try {
     const outcome = await identifyWithVlChain(input);
     markProviderOk("tokenhub");
-    await recordCall("tokenhub", "success");
+    await recordProviderCall("tokenhub", "success");
     return outcome;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const kind = applyError("tokenhub", message);
     if (kind !== "no_key") {
-      await recordCall("tokenhub", "fail", kind);
+      await recordProviderCall("tokenhub", "fail", kind);
     }
     throw err instanceof Error ? err : new Error(message);
   }

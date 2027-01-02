@@ -291,9 +291,12 @@ tripRoutes.delete("/:id", async (c) => {
   });
   for (const row of rows) {
     await removeObservationFiles(row.displayPath);
-    await repairCollectionAfterObservationDeleted(user.id, row.id, row.taxonKey);
   }
   await db.delete(observations).where(eq(observations.tripId, trip.id));
+  // 整团删完再找替代来源，避免同一次删除中的多张同卡照片互相补回。
+  for (const row of rows) {
+    await repairCollectionAfterObservationDeleted(user.id, row.id, row.taxonKey);
+  }
   await db.delete(tripMembers).where(eq(tripMembers.tripId, trip.id));
   await db.delete(trips).where(eq(trips.id, trip.id));
 

@@ -14,7 +14,7 @@ import {
   parseScaleItems,
   type ScaleItemKey,
   type ScaleTri,
-} from "../src/rarity/scale-rubric.js";
+} from "./legacy-scale-rubric.js";
 
 /** expect 为 null = 边界情形，两种答案都不算错。 */
 type Case = { label: string; taxon: string; rank: string; expect: ScaleTri; note?: string };

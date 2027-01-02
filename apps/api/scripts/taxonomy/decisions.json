@@ -1,0 +1,33 @@
+{
+  "version": "biotrace-cn-global-preview-1",
+  "extensions": [
+    {
+      "source": "cn-2023+local-20261229",
+      "external": "T20171000041143",
+      "kingdom": "Plantae",
+      "name": "Oryza sativa subsp. indica",
+      "rank": "subspecies",
+      "parent": "6SZF3",
+      "parent_name": "Oryza sativa",
+      "also": [
+        "5K3BT"
+      ],
+      "note": "一期设计样例。保留籼稻亚种及原始 COL 异名观点，不将仅到种的识别下推。"
+    },
+    {
+      "source": "cn-2023+local-20261229",
+      "external": "T20171000041144",
+      "kingdom": "Plantae",
+      "name": "Oryza sativa subsp. japonica",
+      "rank": "subspecies",
+      "parent": "6SZF3",
+      "parent_name": "Oryza sativa",
+      "also": [
+        "7KGZZ"
+      ],
+      "note": "一期设计样例。保留粳稻亚种及原始 COL 异名观点，不将仅到种的识别下推。"
+    }
+  ],
+  "bindings": [],
+  "changes": []
+}

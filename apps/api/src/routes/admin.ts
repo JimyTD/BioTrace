@@ -25,10 +25,10 @@ import {
 import { db } from "../db/index.js";
 import {
   collectionEntries,
+  petCollectionEntries,
   identifyDailyUsage,
   observations,
   passwordResetTokens,
-  rarityCache,
   sharedCollectionCredits,
   tripMembers,
   trips,
@@ -42,22 +42,13 @@ import { identifyQueueSize } from "../jobs/identify-queue.js";
 import { settleQueueSize } from "../jobs/settle-queue.js";
 import { hashPassword, verifyPassword } from "../lib/password.js";
 import { adminUsers } from "../db/schema.js";
-import {
-  repairCollectionAfterObservationDeleted,
-  upsertCollectionFromObservation,
-} from "../services/collection.js";
+import { repairCollectionAfterObservationDeleted } from "../services/collection.js";
+import { grantSharedProgressToAllMembers, rebuildCollectionTaxonForUser, revokeCreditsForObservation } from "../services/shared-progress.js";
+import { rebuildPetTaxonForUser } from "../services/pets.js";
 import { removeObservationFiles } from "../services/observationFiles.js";
 import { getIdentifyQuota, utcDayKey } from "../services/identify-quota.js";
 import { computeSettle } from "../settle/rules.js";
-import { storeAcceptedTaxonomyJson } from "../settle/taxon.js";
-import {
-  deleteRarityCacheKey,
-  getRarityCacheEntry,
-  listRarityCache,
-  recomputeRarityBatch,
-  rescoreRarityCache,
-} from "../admin/rarity-cache.js";
-import { textChainSnapshot } from "../llm/text-chain.js";
+import { parseCatalogTaxon, storeAcceptedTaxonomyJson } from "../settle/taxon.js";
 import { vlChainSnapshot } from "../identify/vl-chain.js";
 
 applyRuntimeSecrets();
@@ -99,6 +90,7 @@ function serializeObsAdmin(
     finestReliableRank: row.finestReliableRank,
     confidence: row.confidence,
     taxonomyJson: row.taxonomyJson,
+    catalogTaxon: parseCatalogTaxon(row.acceptedTaxonomyJson),
     blurb: row.blurb,
     habitatZh: row.habitatZh,
     habitZh: row.habitZh,
@@ -228,7 +220,7 @@ adminRoutes.get("/dashboard", async (c) => {
     },
     storage,
     recentFailed: await attachOwners(recentFailed),
-    rarityCacheCount: (await db.select({ n: count() }).from(rarityCache))[0]?.n ?? 0,
+
   });
 });
 
@@ -416,7 +408,7 @@ adminRoutes.delete("/users/:id", async (c) => {
     where: eq(observations.userId, u.id),
   });
   for (const row of ownedObs) {
-    await db.delete(sharedCollectionCredits).where(eq(sharedCollectionCredits.observationId, row.id));
+    await revokeCreditsForObservation(row.id);
     await db.delete(observations).where(eq(observations.id, row.id));
     await removeObservationFiles(row.displayPath);
   }
@@ -426,7 +418,7 @@ adminRoutes.delete("/users/:id", async (c) => {
     // Remaining observations on trips owned by user but uploaded by others — reclaim files if any left
     const leftover = await db.query.observations.findMany({ where: eq(observations.tripId, tr.id) });
     for (const row of leftover) {
-      await db.delete(sharedCollectionCredits).where(eq(sharedCollectionCredits.observationId, row.id));
+      await revokeCreditsForObservation(row.id);
       await db.delete(observations).where(eq(observations.id, row.id));
       await removeObservationFiles(row.displayPath);
       await repairCollectionAfterObservationDeleted(row.userId, row.id, row.taxonKey);
@@ -438,6 +430,7 @@ adminRoutes.delete("/users/:id", async (c) => {
   await db.delete(tripMembers).where(eq(tripMembers.userId, u.id));
   await db.delete(sharedCollectionCredits).where(eq(sharedCollectionCredits.userId, u.id));
   await db.delete(collectionEntries).where(eq(collectionEntries.userId, u.id));
+  await db.delete(petCollectionEntries).where(eq(petCollectionEntries.userId, u.id));
   await db.delete(identifyDailyUsage).where(eq(identifyDailyUsage.userId, u.id));
   await db.delete(passwordResetTokens).where(eq(passwordResetTokens.email, u.email));
   await db.delete(users).where(eq(users.id, u.id));
@@ -557,6 +550,7 @@ adminRoutes.post("/observations/:id/reidentify", async (c) => {
     return c.json(err.body, err.status);
   }
 
+  await revokeCreditsForObservation(row.id);
   await repairCollectionAfterObservationDeleted(row.userId, row.id, row.taxonKey);
   const now = new Date();
   await db
@@ -616,11 +610,19 @@ adminRoutes.post("/observations/:id/recompute-settle", async (c) => {
     const err = apiError("not found", 404);
     return c.json(err.body, err.status);
   }
-  if (!row.scientificName && !row.taxonomyJson) {
+  const previous = parseCatalogTaxon(row.acceptedTaxonomyJson);
+  const retryMissing = row.error === "identify_keepsake" && !!previous;
+  if (
+    (!row.scientificName && !row.taxonomyJson) ||
+    row.error === "identify_soft_encounter" ||
+    (row.error === "identify_keepsake" && !retryMissing) ||
+    row.status === "analyzing"
+  ) {
     return c.json({ error: t("admin.recomputeNoIdentity"), code: "no_identity" }, 400);
   }
 
   const derived = await computeSettle({
+    previousSelection: previous,
     lat: row.lat,
     lng: row.lng,
     finestReliableRank: row.finestReliableRank,
@@ -629,6 +631,13 @@ adminRoutes.post("/observations/:id/recompute-settle", async (c) => {
     taxonomyJson: row.taxonomyJson,
     domesticated: Boolean(row.domesticated),
   });
+  if (!derived.taxonKey || !derived.rarity || !derived.catalogTaxon ||
+      (previous && (previous.taxonId !== derived.catalogTaxon.taxonId ||
+          previous.identity !== derived.catalogTaxon.identity))) {
+    // Keep existing historical cards intact on missing grades and identity changes.
+    return c.json({ error: t("admin.recomputeNoIdentity"), code: derived.catalogDecision === "ungraded"
+      ? "grade_missing" : "identity_review" }, 409);
+  }
   const now = new Date();
   await db
     .update(observations)
@@ -642,13 +651,33 @@ adminRoutes.post("/observations/:id/recompute-settle", async (c) => {
       settleTier: derived.settleTier,
       taxonKey: derived.taxonKey,
       acceptedTaxonomyJson: storeAcceptedTaxonomyJson(derived.acceptedTaxonomy, row.taxonomyJson),
+      ...(derived.catalogTaxon ? {
+        finestReliableRank: derived.catalogTaxon.rank,
+        domesticated: derived.catalogTaxon.identity === "D",
+        breedZh: derived.catalogTaxon.identity === "D" ? row.breedZh : null,
+        ...(retryMissing ? { error: null, identifyReason: null, status: "pending_settle" as const, settledAt: null } : {}),
+      } : {}),
       updatedAt: now,
     })
     .where(eq(observations.id, row.id));
 
   const updated = await db.query.observations.findFirst({ where: eq(observations.id, row.id) });
-  if (updated?.status === "settled") {
-    await upsertCollectionFromObservation(updated);
+  if (updated?.status === "settled" && updated.taxonKey && updated.rarity) {
+    // 旧档可能更高。按源观察重建本人和已有共享收录，不能沿用只升不降的开包逻辑。
+    const where = eq(sharedCollectionCredits.observationId, updated.id);
+    if (row.taxonKey !== updated.taxonKey) {
+      await db.update(sharedCollectionCredits).set({ taxonKey: updated.taxonKey }).where(where);
+    }
+    const credits = await db.query.sharedCollectionCredits.findMany({ where });
+    const rebuild = updated.domesticated ? rebuildPetTaxonForUser : rebuildCollectionTaxonForUser;
+    const rebuildOld = row.domesticated ? rebuildPetTaxonForUser : rebuildCollectionTaxonForUser;
+    for (const uid of new Set([updated.userId, ...credits.map((credit) => credit.userId)])) {
+      if (row.taxonKey && (row.taxonKey !== updated.taxonKey || row.domesticated !== updated.domesticated)) {
+        await rebuildOld(uid, row.taxonKey);
+      }
+      await rebuild(uid, updated.taxonKey);
+    }
+    await grantSharedProgressToAllMembers(updated);
   }
 
   await writeAudit({
@@ -656,7 +685,7 @@ adminRoutes.post("/observations/:id/recompute-settle", async (c) => {
     action: "observation.recompute_settle",
     targetType: "observation",
     targetId: row.id,
-    summary: `rarity=${derived.rarity} introduced=${derived.alertIntroduced}`,
+    summary: `introduced=${derived.alertIntroduced}`,
   });
   return c.json({ observation: serializeObsAdmin(updated!) });
 });
@@ -670,7 +699,7 @@ adminRoutes.delete("/observations/:id", async (c) => {
     const err = apiError("not found", 404);
     return c.json(err.body, err.status);
   }
-  await db.delete(sharedCollectionCredits).where(eq(sharedCollectionCredits.observationId, row.id));
+  await revokeCreditsForObservation(row.id);
   await db.delete(observations).where(eq(observations.id, row.id));
   await removeObservationFiles(row.displayPath);
   await repairCollectionAfterObservationDeleted(row.userId, row.id, row.taxonKey);
@@ -783,134 +812,6 @@ adminRoutes.post("/storage/orphans/delete", async (c) => {
     summary: `deleted=${deleted.length} skipped=${skipped.length}`,
   });
   return c.json({ deleted, skipped });
-});
-
-adminRoutes.get("/rarity-cache", async (c) => {
-  const q = (c.req.query("q") ?? "").trim();
-  const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 50), 1), 200);
-  const offset = Math.max(Number(c.req.query("offset") ?? 0), 0);
-  return c.json(await listRarityCache({ q: q || undefined, limit, offset }));
-});
-
-adminRoutes.get("/rarity-cache/entry", async (c) => {
-  const key = (c.req.query("key") ?? "").trim();
-  if (!key) return c.json({ error: t("admin.rarityCache.needKey"), code: "need_key" }, 400);
-  const entry = await getRarityCacheEntry(key);
-  if (!entry) {
-    const err = apiError("not found", 404);
-    return c.json(err.body, err.status);
-  }
-  return c.json(entry);
-});
-
-adminRoutes.post("/rarity-cache/delete", async (c) => {
-  const admin = c.get("admin");
-  const body = z.object({ key: z.string().trim().min(1) }).parse(await c.req.json());
-  const removed = await deleteRarityCacheKey(body.key);
-  await writeAudit({
-    admin,
-    action: "rarity_cache.delete",
-    targetType: "rarity_cache",
-    targetId: body.key,
-    summary: `removed=${removed}`,
-  });
-  return c.json({ ok: true, removed });
-});
-
-adminRoutes.post("/rarity-cache/rescore", async (c) => {
-  const admin = c.get("admin");
-  const body = z.object({ key: z.string().trim().min(1) }).parse(await c.req.json());
-  const result = await rescoreRarityCache(body.key);
-  if ("error" in result && result.error === "bad_key") {
-    return c.json({ error: t("admin.rarityCache.badKey"), code: "bad_key" }, 400);
-  }
-  if ("error" in result && result.error === "scale_failed") {
-    await writeAudit({
-      admin,
-      action: "rarity_cache.rescore",
-      targetType: "rarity_cache",
-      targetId: body.key,
-      summary: `failed source=${result.source}`,
-      ok: false,
-    });
-    return c.json(
-      {
-        error: t("admin.rarityCache.rescoreFailed"),
-        code: "scale_failed",
-        previousRarity: result.previousRarity,
-        source: result.source,
-      },
-      502,
-    );
-  }
-  if ("error" in result) {
-    return c.json({ error: t("admin.rarityCache.rescoreFailed"), code: result.error }, 400);
-  }
-  await writeAudit({
-    admin,
-    action: "rarity_cache.rescore",
-    targetType: "rarity_cache",
-    targetId: body.key,
-    summary: `${result.previousRarity ?? "?"}→${result.rarity} obs=${result.observationsUpdated}`,
-  });
-  return c.json({ ok: true, ...result });
-});
-
-adminRoutes.post("/rarity-cache/clear", async (c) => {
-  const admin = c.get("admin");
-  const body = z
-    .object({
-      all: z.boolean().optional(),
-      prefix: z.string().optional(),
-    })
-    .parse((await c.req.json().catch(() => ({}))) as unknown);
-
-  let removed = 0;
-  if (body.all) {
-    const r = await db.delete(rarityCache);
-    removed = r.rowsAffected ?? 0;
-  } else if (body.prefix?.trim()) {
-    const r = await db
-      .delete(rarityCache)
-      .where(like(rarityCache.cacheKey, `${body.prefix.trim().replace(/[%_]/g, "")}%`));
-    removed = r.rowsAffected ?? 0;
-  } else {
-    return c.json({ error: t("admin.rarityClearNeedArg"), code: "need_arg" }, 400);
-  }
-
-  await writeAudit({
-    admin,
-    action: "rarity_cache.clear",
-    summary: body.all ? "all" : `prefix=${body.prefix}`,
-  });
-  return c.json({ ok: true, removed });
-});
-
-/**
- * 迁移：把老算法留下的档位按量表重打。只处理没有量表缓存的物种，可反复点到 remaining=0。
- * 每个物种 3 次模型调用起，所以默认一次只做 10 个。
- */
-adminRoutes.post("/rarity-cache/recompute", async (c) => {
-  const admin = c.get("admin");
-  const body = z
-    .object({ limit: z.number().int().min(1).max(50).optional() })
-    .parse((await c.req.json().catch(() => ({}))) as unknown);
-
-  const result = await recomputeRarityBatch({ limit: body.limit ?? 10 });
-  await writeAudit({
-    admin,
-    action: "rarity_cache.recompute",
-    summary: `done=${result.processed} left=${result.remaining}${
-      result.failed.length ? ` failed=${result.failed.length}` : ""
-    }`,
-    ok: result.failed.length === 0,
-  });
-  return c.json({ ok: true, ...result });
-});
-
-/** 模型链诊断：每档当前的冷却与最后一次错误，用来判断是哪一档在出货。 */
-adminRoutes.get("/rarity-models", async (c) => {
-  return c.json({ models: textChainSnapshot() });
 });
 
 adminRoutes.get("/identify-models", async (c) => {

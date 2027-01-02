@@ -18,7 +18,7 @@ import {
 } from "../photoLiftHandoff";
 import { restoreNamedScroll, saveNamedScroll } from "../scrollMemory";
 import { useRealLocation } from "../realLocation";
-import { speciesEntryName } from "../speciesSearch";
+import { taxonRankLabel, taxonDisplay } from "../taxonDisplay";
 import { petBreedLabel } from "../petIdentity";
 import { collectionOriginPath } from "../collectionNavigation";
 
@@ -73,6 +73,11 @@ export default function CollectionPetCardPage() {
       .getPetCollectionEntry(id)
       .then((res) => {
         if (!active) return;
+        if ("redirect" in res) {
+          const prefix = res.redirect.identity === "D" ? "/collection/species/pet/" : "/collection/species/";
+          navigate(prefix + encodeURIComponent(res.redirect.id), { replace: true, state: location.state });
+          return;
+        }
         setEntry(res.entry);
         setSightings([...res.sightings].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt)));
       })
@@ -145,7 +150,8 @@ export default function CollectionPetCardPage() {
   }
 
   useBackClose(() => navigate(backTo));
-  const title = entry ? speciesEntryName(entry, t("detail.unnamed")) : t("collection.petsTitle");
+  const names = entry && taxonDisplay(entry);
+  const title = entry ? names?.title ?? t("detail.unnamed") : t("collection.petsTitle");
   const firstVisit = sightings.at(-1);
 
   return (
@@ -155,8 +161,8 @@ export default function CollectionPetCardPage() {
           ← {backLabel}
         </button>
         <h1 className="page-title">{title}</h1>
-        {entry?.scientificName && entry.commonName ? (
-          <p className="lede detail-scientific">{entry.scientificName}</p>
+        {names?.scientificName && names.commonName ? (
+          <p className="lede detail-scientific">{names.scientificName}</p>
         ) : null}
       </header>
 
@@ -201,12 +207,13 @@ export default function CollectionPetCardPage() {
           )}
 
           {zoom && entry.coverDisplayUrl && <PhotoViewer src={entry.coverDisplayUrl} name={title}
-            caption={entry.scientificName ?? undefined} close={() => setZoom(false)} />}
+            caption={names?.scientificName ?? undefined} close={() => setZoom(false)} />}
           <div className="species-card-marks">
             {entry.rarity ? (
               <span className={`rarity-badge rarity-${entry.rarity}`}>{rarityLabel(entry.rarity)}</span>
             ) : null}
             <ListTag tag="domesticated" />
+            {names?.rank && <span className="muted">{taxonRankLabel(names.rank)}</span>}
             <span className="muted">
               {t("collection.speciesFirstCollected", { date: shortDate(entry.firstCollectedAt) })}
             </span>

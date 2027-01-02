@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, or, type SQL } from "drizzle-orm";
 import { db } from "../db/index.js";
 import {
   collectionEntries,
@@ -7,8 +7,7 @@ import {
   tripMembers,
   type Observation,
 } from "../db/schema.js";
-import { collectibleRankFromTier } from "../rarity/scale-rubric.js";
-import { collectionScientificName } from "../settle/taxon.js";
+import { collectionSource, hasCardIdentity } from "./collection.js";
 import { rebuildPetTaxonForUser } from "./pets.js";
 
 async function memberIdsOfTrip(tripId: string): Promise<string[]> {
@@ -19,62 +18,15 @@ async function memberIdsOfTrip(tripId: string): Promise<string[]> {
   return rows.map((r) => r.userId);
 }
 
+async function rebuildBoth(userId: string, taxonKey: string) {
+  await rebuildCollectionTaxonForUser(userId, taxonKey);
+  await rebuildPetTaxonForUser(userId, taxonKey);
+}
+
 export async function upsertCollectionForUser(userId: string, obs: Observation) {
   if (!obs.taxonKey || obs.status !== "settled") return;
-  // 驯养进宠物图鉴、不碰野生卡；野生进现有图鉴。两边都按源观察重算，
-  // 身份从家野翻转时对侧图鉴会回缩。
-  if (obs.domesticated) {
-    await rebuildPetTaxonForUser(userId, obs.taxonKey);
-    await rebuildCollectionTaxonForUser(userId, obs.taxonKey);
-    return;
-  }
-  if (!obs.rarity) return;
-
-  const existing = await db.query.collectionEntries.findFirst({
-    where: and(eq(collectionEntries.userId, userId), eq(collectionEntries.taxonKey, obs.taxonKey)),
-  });
-
-  const now = new Date();
-  if (!existing) {
-    await db.insert(collectionEntries).values({
-      id: crypto.randomUUID(),
-      userId,
-      taxonKey: obs.taxonKey,
-      commonName: obs.commonName,
-      scientificName: collectionScientificName(obs),
-      rarity: obs.rarity,
-      coverObservationId: obs.id,
-      firstCollectedAt: now,
-      updatedAt: now,
-    });
-    await rebuildPetTaxonForUser(userId, obs.taxonKey);
-    return;
-  }
-
-  const nextRarity =
-    collectibleRankFromTier(obs.rarity) > collectibleRankFromTier(existing.rarity)
-      ? obs.rarity
-      : existing.rarity;
-
-  // Prefer keeping own photo as cover when already own; otherwise may point at shared obs.
-  const coverObservationId =
-    existing.coverObservationId && existing.coverObservationId !== obs.id
-      ? existing.coverObservationId
-      : obs.id;
-
-  await db
-    .update(collectionEntries)
-    .set({
-      commonName: obs.commonName ?? existing.commonName,
-      scientificName: collectionScientificName(obs) ?? existing.scientificName,
-      rarity: nextRarity,
-      coverObservationId: collectibleRankFromTier(obs.rarity) >= collectibleRankFromTier(existing.rarity)
-        ? obs.id
-        : coverObservationId,
-      updatedAt: now,
-    })
-    .where(eq(collectionEntries.id, existing.id));
-  await rebuildPetTaxonForUser(userId, obs.taxonKey);
+  // 同一节点的驯化位可能翻转，按最新来源同时回收旧卡和补入新卡。
+  await rebuildBoth(userId, obs.taxonKey);
 }
 
 async function recordCredit(userId: string, obs: Observation) {
@@ -87,7 +39,10 @@ async function recordCredit(userId: string, obs: Observation) {
       observationId: obs.id,
       taxonKey: obs.taxonKey,
     })
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: [sharedCollectionCredits.userId, sharedCollectionCredits.observationId],
+      set: { taxonKey: obs.taxonKey, tripId: obs.tripId },
+    });
 }
 
 /**
@@ -97,141 +52,86 @@ export async function grantSharedProgressForObservation(
   obs: Observation,
   onlyUserIds?: string[],
 ): Promise<void> {
-  if (obs.status !== "settled" || !obs.taxonKey) return;
+  if (obs.status !== "settled" || !hasCardIdentity(obs) || !obs.rarity || obs.error || obs.settleTier === "none") return;
 
   const memberIds = onlyUserIds ?? (await memberIdsOfTrip(obs.tripId));
+  const previous = await db.query.sharedCollectionCredits.findMany({
+    where: eq(sharedCollectionCredits.observationId, obs.id),
+    columns: { userId: true, taxonKey: true },
+  });
   for (const uid of memberIds) {
-    await upsertCollectionForUser(uid, obs);
+    // 宠物卡从本人观察和共享记录重建，首次点亮前必须已能查到本次贡献。
     if (uid !== obs.userId) {
       await recordCredit(uid, obs);
     }
+    await upsertCollectionForUser(uid, obs);
   }
-
+  // 同一观察改投其他 ID 时，覆盖贡献后还需回收旧 ID。入团补录只影响指定成员。
+  const oldKeys = new Set<string>();
+  for (const credit of previous) {
+    if (credit.taxonKey === obs.taxonKey || !memberIds.includes(credit.userId)) continue;
+    await rebuildBoth(credit.userId, credit.taxonKey);
+    oldKeys.add(credit.taxonKey);
+  }
+  if (!onlyUserIds) {
+    for (const key of oldKeys) await rebuildBoth(obs.userId, key);
+  }
 }
 
 export async function grantSharedProgressToAllMembers(obs: Observation): Promise<void> {
   await grantSharedProgressForObservation(obs);
 }
 
-export async function rebuildCollectionTaxonForUser(userId: string, taxonKey: string) {
-  const own = await db.query.observations.findMany({
-    where: and(
-      eq(observations.userId, userId),
-      eq(observations.taxonKey, taxonKey),
-      eq(observations.status, "settled"),
-    ),
-    orderBy: [desc(observations.settledAt)],
-  });
-
-  const credits = await db.query.sharedCollectionCredits.findMany({
-    where: and(
-      eq(sharedCollectionCredits.userId, userId),
-      eq(sharedCollectionCredits.taxonKey, taxonKey),
-    ),
-  });
-  const creditObsIds = credits.map((c) => c.observationId);
-  const credited =
-    creditObsIds.length > 0
-      ? await db.query.observations.findMany({
-          where: and(
-            inArray(observations.id, creditObsIds),
-            eq(observations.status, "settled"),
-            eq(observations.taxonKey, taxonKey),
-          ),
-        })
-      : [];
-
-  const sources = [...own, ...credited].filter((o) => !o.domesticated);
-  const ownWild = own.filter((o) => !o.domesticated);
+export async function rebuildCollectionTaxonForUser(userId: string, taxonKey: string, excludeObservationId?: string) {
   const existing = await db.query.collectionEntries.findFirst({
     where: and(eq(collectionEntries.userId, userId), eq(collectionEntries.taxonKey, taxonKey)),
   });
-
-  if (sources.length === 0) {
+  const source = await collectionSource(userId, taxonKey, false, existing?.coverObservationId, excludeObservationId);
+  if (!source) {
     if (existing) await db.delete(collectionEntries).where(eq(collectionEntries.id, existing.id));
     return;
   }
 
-  let best = sources[0]!;
-  for (const o of sources) {
-    if (collectibleRankFromTier(o.rarity ?? "R") > collectibleRankFromTier(best.rarity ?? "R")) {
-      best = o;
-    }
-  }
-  // Prefer own cover for privacy
-  const ownBest = ownWild.sort(
-    (a, b) => collectibleRankFromTier(b.rarity ?? "R") - collectibleRankFromTier(a.rarity ?? "R"),
-  )[0];
-  const cover = ownBest ?? best;
-
-  const now = new Date();
+  const { firstCollectedAt, ...fields } = source;
+  const data = { ...fields, updatedAt: new Date() };
   if (!existing) {
     await db.insert(collectionEntries).values({
-      id: crypto.randomUUID(),
-      userId,
-      taxonKey,
-      commonName: best.commonName,
-      scientificName: collectionScientificName(best),
-      rarity: best.rarity ?? "R",
-      coverObservationId: cover.id,
-      firstCollectedAt: now,
-      updatedAt: now,
-    });
+      id: crypto.randomUUID(), userId, taxonKey, ...data, firstCollectedAt,
+    }).onConflictDoNothing({ target: [collectionEntries.userId, collectionEntries.taxonKey] });
     return;
   }
 
-  await db
-    .update(collectionEntries)
-    .set({
-      commonName: best.commonName ?? existing.commonName,
-      scientificName: collectionScientificName(best) ?? existing.scientificName,
-      rarity: best.rarity ?? existing.rarity,
-      coverObservationId: cover.id,
-      updatedAt: now,
-    })
-    .where(eq(collectionEntries.id, existing.id));
+  if (existing.coverObservationId === data.coverObservationId && existing.rarity === data.rarity &&
+      existing.commonName === data.commonName && existing.scientificName === data.scientificName) return;
+  await db.update(collectionEntries).set(data).where(eq(collectionEntries.id, existing.id));
+}
+
+async function removeCredits(where: SQL) {
+  const credits = await db.delete(sharedCollectionCredits).where(where).returning({
+    userId: sharedCollectionCredits.userId,
+    taxonKey: sharedCollectionCredits.taxonKey,
+  });
+  const byUser = new Map<string, Set<string>>();
+  for (const c of credits) {
+    const keys = byUser.get(c.userId) ?? new Set<string>();
+    keys.add(c.taxonKey);
+    byUser.set(c.userId, keys);
+  }
+  for (const [uid, keys] of byUser) {
+    for (const key of keys) await rebuildBoth(uid, key);
+  }
 }
 
 export async function reclaimSharedProgressForUserTrip(userId: string, tripId: string) {
-  const credits = await db.query.sharedCollectionCredits.findMany({
-    where: and(
-      eq(sharedCollectionCredits.userId, userId),
-      eq(sharedCollectionCredits.tripId, tripId),
-    ),
-  });
-  const taxons = [...new Set(credits.map((c) => c.taxonKey))];
-  await db
-    .delete(sharedCollectionCredits)
-    .where(
-      and(eq(sharedCollectionCredits.userId, userId), eq(sharedCollectionCredits.tripId, tripId)),
-    );
-
-  for (const taxon of taxons) {
-    await rebuildCollectionTaxonForUser(userId, taxon);
-    await rebuildPetTaxonForUser(userId, taxon);
-  }
-
+  // 离团者自己的观察将转入私人旅途，其他成员也必须失去这些照片带来的贡献。
+  const mine = db.select({ id: observations.id }).from(observations)
+    .where(and(eq(observations.tripId, tripId), eq(observations.userId, userId)));
+  await removeCredits(and(
+    eq(sharedCollectionCredits.tripId, tripId),
+    or(eq(sharedCollectionCredits.userId, userId), inArray(sharedCollectionCredits.observationId, mine)),
+  )!);
 }
 
 export async function revokeCreditsForObservation(observationId: string) {
-  const credits = await db.query.sharedCollectionCredits.findMany({
-    where: eq(sharedCollectionCredits.observationId, observationId),
-  });
-  await db
-    .delete(sharedCollectionCredits)
-    .where(eq(sharedCollectionCredits.observationId, observationId));
-
-  const byUser = new Map<string, Set<string>>();
-  for (const c of credits) {
-    const set = byUser.get(c.userId) ?? new Set();
-    set.add(c.taxonKey);
-    byUser.set(c.userId, set);
-  }
-  for (const [uid, taxons] of byUser) {
-    for (const taxon of taxons) {
-      await rebuildCollectionTaxonForUser(uid, taxon);
-      await rebuildPetTaxonForUser(uid, taxon);
-    }
-  }
-
+  await removeCredits(eq(sharedCollectionCredits.observationId, observationId));
 }

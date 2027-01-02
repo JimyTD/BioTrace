@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { formatRank, t, type MessageKey } from "@biotrace/messages";
-import { acceptedScientificIfDifferent, api, type Observation, type Taxonomy } from "../api";
+import { hasMessage, t } from "@biotrace/messages";
+import { api, type Observation } from "../api";
+import { taxonRankLabel, observationDisplay, taxonomyRows } from "../taxonDisplay";
 import { identifyDisplayName } from "../identifyLabel";
 import { useBackClose } from "../androidBack";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -31,24 +32,11 @@ import {
   setPhotoLiftHandoff,
 } from "../photoLiftHandoff";
 
-function heroUrl(obs: Observation): string {
+function heroUrl(obs: Observation, viewer?: string): string {
+  if (obs.catalogTaxon && viewer !== obs.userId) return obs.displayUrl;
   const original = obs.originalUrl;
   if (original && /\.(jpe?g|png|webp)(\?|$)/i.test(original)) return original;
   return obs.displayUrl;
-}
-
-const RANK_ORDER = [
-  "kingdom",
-  "phylum",
-  "class",
-  "order",
-  "family",
-  "genus",
-  "species",
-] as const;
-
-function rankLabel(rank: (typeof RANK_ORDER)[number]) {
-  return t(`rank.${rank}` as MessageKey);
 }
 
 function locationText(obs: Observation) {
@@ -77,28 +65,17 @@ function keepsakeReasonText(obs: Observation): string | null {
   return (obs.notes ?? "").trim() || null;
 }
 
-function TaxonomyList({
-  taxonomy,
-  breed,
-}: {
-  taxonomy: Taxonomy | null;
-  breed?: string | null;
-}) {
-  const rows = RANK_ORDER.map((rank) => {
-    const node = taxonomy?.[rank];
-    if (!node?.name_la && !node?.name_zh) return null;
-    const primary = node.name_zh || node.name_la || "";
-    const secondary = node.name_zh && node.name_la ? node.name_la : null;
-    return (
-      <li key={rank}>
-        <span className="tax-rank">{rankLabel(rank)}</span>
-        <span className="tax-name">
-          {primary}
-          {secondary ? <span className="muted"> · {secondary}</span> : null}
-        </span>
-      </li>
-    );
-  }).filter(Boolean);
+function TaxonomyList({ obs }: { obs: Observation }) {
+  const breed = petBreedLabel(obs);
+  const rows = taxonomyRows(obs.taxonomy, obs.catalogTaxon).map(({ key, rank, primary, secondary }) => (
+    <li key={key}>
+      <span className="tax-rank">{taxonRankLabel(rank)}</span>
+      <span className="tax-name">
+        {primary}
+        {secondary ? <span className="muted"> · {secondary}</span> : null}
+      </span>
+    </li>
+  ));
 
   if (rows.length === 0 && !breed) {
     return <p className="muted">{t("detail.noTaxonomy")}</p>;
@@ -146,7 +123,10 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const background = peekLiftBackground(location);
-  const [obs, setObs] = useState<Observation | null>(() => peekObservation(id));
+  const [obs, setObs] = useState<Observation | null>(() => {
+    const cached = peekObservation(id);
+    return cached?.status === "pending_settle" ? null : cached;
+  });
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -158,8 +138,7 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
   });
   const [heroSrc, setHeroSrc] = useState(() => {
     if (liftOpen) return liftOpen.photoUrl;
-    const cached = peekObservation(id);
-    return cached ? heroUrl(cached) : "";
+    return obs ? heroUrl(obs,userId) : "";
   });
   const pageRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLImageElement | null>(null);
@@ -240,12 +219,12 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
 
   useEffect(() => {
     if (!obs || liftOpen) return;
-    setHeroSrc(heroUrl(obs));
-  }, [obs, liftOpen]);
+    setHeroSrc(heroUrl(obs,userId));
+  }, [obs, liftOpen, userId]);
 
   useEffect(() => {
     if (!liftOpen || !obs) return;
-    const next = heroUrl(obs);
+    const next = heroUrl(obs,userId);
     if (!next || next === liftOpen.photoUrl) return;
     const prefetch = new Image();
     prefetch.src = next;
@@ -253,7 +232,7 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
 
   useEffect(() => {
     if (!liftOpen || !liftLanded || !obs) return;
-    const next = heroUrl(obs);
+    const next = heroUrl(obs,userId);
     if (!next || next === heroSrc) return;
     let cancelled = false;
     const box = heroRef.current;
@@ -310,7 +289,7 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
     if (hero) {
       setPhotoLiftHandoff({
         observationId: obs.id,
-        photoUrl: hero.currentSrc || hero.src || heroSrc || heroUrl(obs),
+        photoUrl: hero.currentSrc || hero.src || heroSrc || heroUrl(obs,userId),
         box: containedImageBox(hero),
         dir: "close",
         origin,
@@ -361,6 +340,10 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
     try {
       const { observation } = await api.reidentifyObservation(obs.id, description);
       setConfirmKind(null);
+      if (observation.status === "pending_settle") {
+        navigate(`/settle/${id}`, { replace: true, state: background ? { background } : undefined });
+        return;
+      }
       rememberObservation(observation);
       setObs(observation);
     } catch (e) {
@@ -393,9 +376,9 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
   /** 软档、硬拦与留影都「不进图鉴」，但软档与留影都保留身份字段 */
   const noCollection = noCatalogEntry || softEncounter || keepsake;
   /** 展示层统一取标题：留影档用 agent 短名，其余回落到物种名（见留影档设计方案 §5） */
-  const title =
-    obs?.commonName || obs?.scientificName || t("detail.unnamed");
-  const photoSrc = heroSrc || liftOpen?.photoUrl || (obs ? heroUrl(obs) : "");
+  const names = obs && observationDisplay(obs);
+  const title = names?.title ?? t("detail.unnamed");
+  const photoSrc = heroSrc || liftOpen?.photoUrl || (obs ? heroUrl(obs,userId) : "");
   const busy = deleting || reidentifying || obs?.status === "analyzing";
   const failedCoarse =
     !!obs &&
@@ -413,7 +396,8 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
   const keepsakeReason = obs ? keepsakeReasonText(obs) : null;
   const hasCoords = obs ? hasValidCoords(obs.lat, obs.lng) : false;
   const identifyName = obs ? identifyDisplayName(obs.identifyProvider, obs.identifyModel) : null;
-  const acceptedSci = obs && !noCollection ? acceptedScientificIfDifferent(obs) : null;
+  const acceptedSci = !noCollection && names?.accepted;
+  const rarityKey = `rarity.${obs?.rarity}`;
 
   return (
     <div className="stack detail-page" ref={pageRef}>
@@ -439,7 +423,7 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
           </span>
         </button>
       )}
-      {viewing && photoSrc && <PhotoViewer src={obs ? heroUrl(obs) : photoSrc} fallback={obs?.displayUrl}
+      {viewing && photoSrc && <PhotoViewer src={obs ? heroUrl(obs,userId) : photoSrc} fallback={obs?.displayUrl}
         name={title} caption={obs ? [obs.locationLabel, obs.capturedAt && new Date(obs.capturedAt).toLocaleString()].filter(Boolean).join(" · ") : undefined}
         close={() => setViewing(false)} />}
 
@@ -453,8 +437,8 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
             <FieldIcon name="go" size={16}/>
           </button>
         )}
-        {!noCatalogEntry && obs.scientificName ? (
-          <p className="lede detail-scientific">{obs.scientificName}</p>
+        {!noCatalogEntry && names?.scientificLine ? (
+          <p className="lede detail-scientific">{names.scientificLine}</p>
         ) : null}
         {acceptedSci ? (
           <p className="muted">{t("detail.acceptedScientificName", { name: acceptedSci })}</p>
@@ -464,12 +448,12 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
           {softEncounter ? <SoftEncounterSeal /> : null}
           {!noCollection && obs.rarity ? (
             <span className={`rarity-badge rarity-${obs.rarity}`}>
-              {t(`rarity.${obs.rarity}` as MessageKey)}
+              {hasMessage(rarityKey) ? t(rarityKey) : obs.rarity}
             </span>
           ) : null}
-          {!noCatalogEntry && obs.finestReliableRank ? (
+          {!noCatalogEntry && names?.rank ? (
             <span className="muted">
-              {t("album.reliableTo", { rank: formatRank(obs.finestReliableRank) })}
+              {t("album.reliableTo", { rank: taxonRankLabel(names.rank) })}
             </span>
           ) : null}
           {obs.status === "analyzing" ? (
@@ -538,7 +522,7 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
       {showTaxonomy ? (
         <section className="detail-block">
           <h2 className="section-title">{t("detail.taxonomy")}</h2>
-          <TaxonomyList taxonomy={obs.taxonomy} breed={petBreedLabel(obs)} />
+          <TaxonomyList obs={obs} />
         </section>
       ) : null}
 
@@ -566,9 +550,6 @@ export default function ObservationDetailPage({ userId }: { userId?: string }) {
                 <span className="muted">
                   {obs.lat!.toFixed(5)}, {obs.lng!.toFixed(5)}
                 </span>
-              ) : null}
-              {!obs.locationPrecise && obs.status === "settled" ? (
-                <span className="muted">{t("settle.locationImprecise")}</span>
               ) : null}
             </dd>
           </div>

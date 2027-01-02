@@ -10,8 +10,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { Link, matchPath, useLocation, useNavigate, useParams } from "react-router-dom";
-import { formatRank, t } from "@biotrace/messages";
+import { t } from "@biotrace/messages";
 import { ApiError, api, type Observation, type Trip } from "../api";
+import { taxonRankLabel, taxonDisplay } from "../taxonDisplay";
 import { useBackClose } from "../androidBack";
 import { ListTag } from "../components/ListTagRow";
 import ConfirmDialog from "../components/ConfirmDialog";
@@ -725,7 +726,10 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
       )}
       {!loaded && <p className="field-only album-loading" role="status">{t("app.loading")}</p>}
       <div className={`album film-grid${wide ? " is-wide" : ""}`}>
-        {observations.map((obs, index) => (
+        {observations.map((obs, index) => {
+          const names = obs.status === "settled" || obs.status === "failed" ? taxonDisplay(obs) : null;
+          const title = names?.title ?? t("detail.unnamed");
+          return (
           <article
             className={`film-tile${obs.status === "pending_settle" ? " is-pending" : ""}${
               slottingIds.has(obs.id) ? " is-slotting" : ""
@@ -763,9 +767,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
                   alt={
                     obs.status === "pending_settle"
                       ? t("status.pending_settle")
-                      : obs.commonName ||
-                        obs.scientificName ||
-                        t("map.observationFallback")
+                      : names?.title ?? t("map.observationFallback")
                   }
                 />
                 {obs.status === "pending_settle" && <span className="field-only film-latent"><Engraving /></span>}
@@ -781,7 +783,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
                 {obs.status === "settled" && isKeepsakeError(obs.error) ? (
                   <>
                     <strong className="film-tile-name">
-                      {obs.commonName || obs.scientificName || t("detail.unnamed")}
+                      {title}
                     </strong>
                     <span className="muted film-tile-rank">
                       {t("detail.keepsakeSeal")}
@@ -790,7 +792,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
                 ) : obs.status === "settled" && isSoftEncounterError(obs.error) ? (
                   <>
                     <strong className="film-tile-name">
-                      {obs.commonName || obs.scientificName || t("detail.unnamed")}
+                      {title}
                     </strong>
                     <span className="muted film-tile-rank">
                       {t("detail.softSealAlbum")}
@@ -799,7 +801,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
                 ) : obs.status === "settled" ? (
                   <>
                     <strong className="film-tile-name">
-                      {obs.commonName || obs.scientificName || t("detail.unnamed")}
+                      {title}
                     </strong>
                     {obs.rarity && <span className={`field-only field-grade rarity-${obs.rarity}`}>{obs.rarity}</span>}
                     {obs.domesticated ? <ListTag tag="domesticated" className="intro-tag-sm" /> : null}
@@ -812,7 +814,7 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
                       {obs.domesticated
                         ? petBreedLabel(obs)
                         : t("album.reliableTo", {
-                            rank: formatRank(obs.finestReliableRank),
+                            rank: taxonRankLabel(names?.rank),
                           })}
                     </span>
                   </>
@@ -852,7 +854,8 @@ export default function TripAlbumPage({ userId }: { userId: string }) {
               </button>
             ) : null}
           </article>
-        ))}
+          );
+        })}
       </div>
 
       {displayOpen && (

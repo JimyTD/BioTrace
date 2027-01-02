@@ -1,6 +1,6 @@
 /**
  * 标定：0 题仅供参考（不清楚仍答 12 题）+ 原子是/否/跳过，本地合成档位。
- * 保护级与灭绝只查表。题面与权重从 src/rarity/scale-rubric.ts 引，与生产同一份。
+ * 保护级与灭绝只查表。此脚本只复现旧版离线量表。
  * 生产不问 0 题（12 题全 null 得 0 分正好落 SR，已覆盖「不认识」）。
  *
  *   node node_modules/tsx/dist/cli.mjs scripts/rarity-calibrate.ts --model=hy3 --thinking=off --samples=1 --delay-ms=1200 --ids=1,22,27,28,29,30,34,37
@@ -11,10 +11,9 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ProxyAgent, fetch as undiciFetch, type RequestInit } from "undici";
-import { formatScaleAdjustment } from "@biotrace/messages";
 import { env } from "../src/env.js";
 import { lookupListed, lookupCnStatus } from "../src/rarity/cn-status.js";
-import { collectibleRankFromTier } from "../src/rarity/scale-rubric.js";
+import { collectibleRankFromTier } from "./legacy-scale-rubric.js";
 import {
   KNOW_RUBRIC,
   SCALE_ITEM_KEYS,
@@ -28,7 +27,7 @@ import {
   scaleBatchesForModel,
   scoreFromScale,
   type ScaleItems,
-} from "../src/rarity/scale-rubric.js";
+} from "./legacy-scale-rubric.js";
 
 type TaxonRow = {
   id: number;
@@ -433,7 +432,7 @@ async function main() {
       console.log(
         `${knowTag} ${scored.rarity} S=${sTag} (${ref}) ${compactItems(scored.items)}` +
           (scored.adjustments.length
-            ? ` [${scored.adjustments.map((a) => formatScaleAdjustment(a)).join("，")}]`
+            ? ` [${scored.adjustments.join("，")}]`
             : "") +
           listTag,
       );

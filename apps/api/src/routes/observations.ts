@@ -11,7 +11,7 @@ import { env } from "../env.js";
 import { enqueueIdentify } from "../jobs/identify.js";
 import { getIdentifyQuota, isPlatformIdentifyQuotaExhausted } from "../services/identify-quota.js";
 import { usesOwnIdentifyKey } from "../services/user-identify.js";
-import { repairCollectionAfterObservationDeleted } from "../services/collection.js";
+import { hasCardIdentity, repairCollectionAfterObservationDeleted } from "../services/collection.js";
 import {
   grantSharedProgressToAllMembers,
   revokeCreditsForObservation,
@@ -20,9 +20,10 @@ import { isTripMember, listTripsForUser, uploaderNamesForObservations } from "..
 import { removeObservationFiles } from "../services/observationFiles.js";
 import { serializeObservation } from "../serialize.js";
 import { validCoords } from "../settle/geo/coords.js";
-import { geoSettleFields, resolveCountry } from "../settle/country.js";
-import { computeSettle } from "../settle/rules.js";
-import { storeAcceptedTaxonomyJson } from "../settle/taxon.js";
+import { resolveIntroducedAlert } from "../introduced/index.js";
+import { geoSettleFields } from "../settle/country.js";
+import { matchNamesForObservation } from "../settle/rules.js";
+import { collectionScientificName, parseCatalogTaxon, parseTaxonomy } from "../settle/taxon.js";
 export const observationRoutes = new Hono<{ Variables: Variables }>();
 
 observationRoutes.use("*", requireUser);
@@ -62,17 +63,20 @@ observationRoutes.get("/", async (c) => {
     where: mappedOnly
       ? and(
           scope,
+          inArray(observations.status, ["pending_settle", "settled"]),
           isNotNull(observations.lat),
           isNotNull(observations.lng),
           isNotNull(observations.taxonKey),
+          isNotNull(observations.rarity),
           isNull(observations.error),
         )
       : scope,
     orderBy: [desc(observations.createdAt)],
   });
-  const names = await uploaderNamesForObservations(rows);
+  const visible = mappedOnly ? rows.filter(hasCardIdentity) : rows;
+  const names = await uploaderNamesForObservations(visible);
   return c.json({
-    observations: rows.map((r) =>
+    observations: visible.map((r) =>
       serializeObservation(r, { redactPending: true, uploaderName: names.get(r.id) ?? null }),
     ),
   });
@@ -121,44 +125,27 @@ observationRoutes.patch("/:id/location", async (c) => {
     return c.json({ error: t("detail.locationInvalid"), code: "location_invalid" }, 400);
   }
   const { lat, lng } = coords;
-  const now = new Date();
-  const hasIdentity = Boolean(row.finestReliableRank);
-
-  let patch: Record<string, unknown> = { lat, lng, updatedAt: now };
-  if (hasIdentity) {
-    const derived = await computeSettle({
-      lat,
-      lng,
-      finestReliableRank: row.finestReliableRank,
-      scientificName: row.scientificName,
-      commonName: row.commonName,
-      taxonomyJson: row.taxonomyJson,
-      domesticated: Boolean(row.domesticated),
-    });
-    patch = {
-      ...patch,
-      countryCode: derived.countryCode,
-      countrySource: derived.countrySource,
-      locationLabel: derived.locationLabel,
-      locationPrecise: derived.locationPrecise,
-      alertIntroduced: derived.alertIntroduced,
-      rarity: derived.rarity,
-      settleTier: derived.settleTier,
-      taxonKey: derived.taxonKey,
-      acceptedTaxonomyJson: storeAcceptedTaxonomyJson(derived.acceptedTaxonomy, row.taxonomyJson),
-    };
-  } else {
-    const geo = await geoSettleFields(lat, lng);
-    patch = {
-      ...patch,
-      countryCode: geo.countryCode,
-      countrySource: geo.countrySource,
-      locationLabel: geo.locationLabel,
-      locationPrecise: geo.locationPrecise,
-    };
-  }
-
-  await db.update(observations).set(patch).where(eq(observations.id, row.id));
+  // 补标只影响地理和当地引入提示。保留已判档位、分类键、相遇资格与共享收录。
+  const geo = await geoSettleFields(lat, lng);
+  const selected = parseCatalogTaxon(row.acceptedTaxonomyJson);
+  const bt = selected?.taxonId === row.taxonKey ? selected : null;
+  const alertIntroduced =
+    row.taxonKey && (row.status === "pending_settle" || row.status === "settled")
+      ? resolveIntroducedAlert({
+          countryCode: geo.countryCode,
+          finestReliableRank: bt?.speciesId ? "species" : bt?.rank ?? row.finestReliableRank,
+          scientificName: bt?.name ?? row.scientificName,
+          taxonKey: collectionScientificName(row),
+          matchNames: [
+            ...(bt?.lineage.map(node => node.name) ?? []),
+            ...matchNamesForObservation(row.scientificName, parseTaxonomy(row.taxonomyJson)),
+          ],
+        }).alert
+      : undefined;
+  await db
+    .update(observations)
+    .set({ lat, lng, ...geo, alertIntroduced, updatedAt: new Date() })
+    .where(eq(observations.id, row.id));
 
   const updated = await db.query.observations.findFirst({
     where: eq(observations.id, row.id),
@@ -166,11 +153,6 @@ observationRoutes.patch("/:id/location", async (c) => {
   if (!updated) {
     const err = apiError("not found", 404);
     return c.json(err.body, err.status);
-  }
-
-  if (updated.status === "settled") {
-    await revokeCreditsForObservation(updated.id);
-    await grantSharedProgressToAllMembers(updated);
   }
 
   return c.json({
@@ -185,26 +167,23 @@ observationRoutes.post("/:id/settle", async (c) => {
     const err = apiError("not found", 404);
     return c.json(err.body, err.status);
   }
-  if (row.status !== "pending_settle") {
+  if (row.status !== "pending_settle" || !hasCardIdentity(row) || !row.rarity || row.error || row.settleTier === "none") {
     return c.json({ error: t("settle.notPending"), code: "not_pending" }, 400);
   }
 
   const now = new Date();
-  await db
+  // 多名同行者可同时揭晓。只有完成状态迁移的请求可以发放共享贡献。
+  const [updated] = await db
     .update(observations)
     .set({
       status: "settled",
       settledAt: now,
       updatedAt: now,
     })
-    .where(eq(observations.id, row.id));
-
-  const updated = await db.query.observations.findFirst({
-    where: eq(observations.id, row.id),
-  });
+    .where(and(eq(observations.id, row.id), eq(observations.status, "pending_settle")))
+    .returning();
   if (!updated) {
-    const err = apiError("not found", 404);
-    return c.json(err.body, err.status);
+    return c.json({ error: t("settle.notPending"), code: "not_pending" }, 400);
   }
 
   await grantSharedProgressToAllMembers(updated);
@@ -262,8 +241,6 @@ observationRoutes.post("/:id/reidentify", async (c) => {
   }
 
   await revokeCreditsForObservation(row.id);
-  await repairCollectionAfterObservationDeleted(user.id, row.id, row.taxonKey);
-
   const now = new Date();
   await db
     .update(observations)
@@ -288,11 +265,18 @@ observationRoutes.post("/:id/reidentify", async (c) => {
       acceptedTaxonomyJson: null,
       identifyProvider: null,
       identifyModel: null,
+      identifySubjectKind: null,
+      identifyReason: null,
+      domesticated: false,
+      breedZh: null,
+      domEvidenceZh: null,
       settledAt: null,
       updatedAt: now,
     })
     .where(eq(observations.id, row.id));
 
+  // 先撤下旧身份再重建，避免并发读取图鉴按旧观察补回已撤销的卡。
+  await repairCollectionAfterObservationDeleted(user.id, row.id, row.taxonKey);
   const absolutePath = join(env.uploadDir, row.displayPath);
   enqueueIdentify({
     observationId: row.id,

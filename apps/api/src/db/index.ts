@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import { env } from "../env.js";
+import { bindingDDL } from "../taxonomy/binding.js";
 import * as schema from "./schema.js";
 
 const client = createClient({ url: env.databaseUrl });
@@ -27,7 +28,32 @@ async function ensureColumn(table: string, name: string, ddl: string) {
   }
 }
 
-export async function migrate() {
+/** Reject the old database before running any startup DDL. Conversion is offline only. */
+export async function checkCatalogueBinding(version: string, gradeVersion: string) {
+  const names = new Set((await client.execute("SELECT name FROM sqlite_master WHERE type='table'"))
+    .rows.map(row => row.name));
+  if (names.has("users") && Number((await client.execute("PRAGMA user_version")).rows[0]?.user_version) < 4) {
+    throw new Error("Legacy account database requires separate migration");
+  }
+  if (names.has("rarity_cache")) throw new Error("Old scoring data requires offline conversion");
+  if (names.has("catalogue_binding")) {
+    const { rows } = await client.execute("SELECT version,grade_version FROM catalogue_binding");
+    if (rows.length) {
+      if (rows.length !== 1 || rows[0].version !== version || rows[0].grade_version !== gradeVersion) {
+        throw new Error("Application and fixed grade snapshots differ");
+      }
+      return;
+    }
+  }
+  for (const name of ["observations","collection_entries","pet_collection_entries","shared_collection_credits"]) {
+    if (names.has(name) && (await client.execute("SELECT 1 FROM " + name + " LIMIT 1")).rows.length) {
+      throw new Error("Unconverted collection database");
+    }
+  }
+}
+
+export async function migrate(binding?: { version: string; gradeVersion: string }) {
+  if (binding) await checkCatalogueBinding(binding.version, binding.gradeVersion);
   await client.executeMultiple(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY NOT NULL,
@@ -105,19 +131,6 @@ export async function migrate() {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS pet_collection_user_taxon
       ON pet_collection_entries(user_id, taxon_key);
-    CREATE TABLE IF NOT EXISTS rarity_cache (
-      cache_key TEXT PRIMARY KEY NOT NULL,
-      rarity TEXT NOT NULL,
-      source TEXT NOT NULL,
-      fetched_at INTEGER NOT NULL,
-      score REAL,
-      items_json TEXT,
-      adjustments_json TEXT,
-      model TEXT,
-      samples INTEGER,
-      list_level TEXT,
-      reasons_json TEXT
-    );
     CREATE TABLE IF NOT EXISTS password_reset_tokens (
       id TEXT PRIMARY KEY NOT NULL,
       email TEXT NOT NULL,
@@ -134,6 +147,13 @@ export async function migrate() {
       PRIMARY KEY (user_id, day)
     );
   `);
+
+  await client.executeMultiple(bindingDDL);
+  if (binding) {
+    await client.execute({ sql: "INSERT OR IGNORE INTO catalogue_binding VALUES(1,?,?)",
+      args: [binding.version, binding.gradeVersion] });
+    await checkCatalogueBinding(binding.version, binding.gradeVersion);
+  }
 
   await ensureColumn("observations", "blurb", "blurb TEXT");
   await ensureColumn("observations", "habitat_zh", "habitat_zh TEXT");
@@ -177,18 +197,6 @@ export async function migrate() {
     "pet_collection_entries",
     "lit_free_breeds_json",
     "lit_free_breeds_json TEXT NOT NULL DEFAULT '[]'",
-  );
-
-  // 稀有度量表的判据列：查得出某行是哪档模型按哪些答案判的，老库补齐。
-  await ensureColumn("rarity_cache", "score", "score REAL");
-  await ensureColumn("rarity_cache", "items_json", "items_json TEXT");
-  await ensureColumn("rarity_cache", "adjustments_json", "adjustments_json TEXT");
-  await ensureColumn("rarity_cache", "model", "model TEXT");
-  await ensureColumn("rarity_cache", "samples", "samples INTEGER");
-  await ensureColumn("rarity_cache", "list_level", "list_level TEXT");
-  await ensureColumn("rarity_cache", "reasons_json", "reasons_json TEXT");
-  await client.execute(
-    `CREATE INDEX IF NOT EXISTS idx_rarity_cache_model ON rarity_cache(model)`,
   );
 
   await ensureColumn("trips", "meta_manual_enabled", "meta_manual_enabled INTEGER");
@@ -260,40 +268,17 @@ export async function migrate() {
       AND ABS(lat) < 0.00001 AND ABS(lng) < 0.00001
   `);
 
-  // 量表算法全面取代旧的「频次 + 偏移分」：非 scale 版本的缓存一律作废，
-  // 留着只会让新旧两套判据混在一张表里。observations 上的旧档位由后台批量重算刷新。
-  await client.execute(`DELETE FROM rarity_cache WHERE cache_key NOT LIKE 'scale%|%'`);
-
-  // 2026-09-10：保护名录改按法域判定，非 CN 的档位此前吃了中国名录加成
-  // （一级 +2.5 / 二级 +1.8 / 三有 +0.8，灭绝门直接 XR）。只清非 CN 那批重算，
-  // CN 的判据没变，不动，避免全量重跑烧模型调用。清掉的键下次访问按其国别重算。
-  await client.execute(`
-    DELETE FROM rarity_cache
-    WHERE cache_key LIKE 'scale%|%'
-      AND cache_key NOT LIKE 'scale%|CN|%'
-  `);
 
   const ver = await client.execute(`PRAGMA user_version`);
   const userVersion = Number(ver.rows[0]?.user_version ?? 0);
 
-  // Password auth: wipe test-era magic-link users (no migration) and rebuild users table.
+  // Only initialize the schema version of a fresh account database. A legacy
+  // database must never be reset by a scoring migration or an application reboot.
   if (userVersion < 4) {
-    await client.executeMultiple(`
-      DELETE FROM collection_entries;
-      DELETE FROM observations;
-      DELETE FROM trips;
-      DELETE FROM password_reset_tokens;
-      DROP TABLE IF EXISTS login_tokens;
-      DROP TABLE IF EXISTS users;
-      CREATE TABLE users (
-        id TEXT PRIMARY KEY NOT NULL,
-        email TEXT NOT NULL UNIQUE,
-        password_hash TEXT NOT NULL,
-        display_name TEXT,
-        created_at INTEGER NOT NULL
-      );
-      PRAGMA user_version = 4;
-    `);
+    if ((await client.execute("SELECT 1 FROM users LIMIT 1")).rows.length) {
+      throw new Error("Legacy accounts require separate migration");
+    }
+    await client.execute("PRAGMA user_version = 4");
   }
 
   await ensureColumn("users", "display_name", "display_name TEXT");
@@ -305,18 +290,6 @@ export async function migrate() {
   await ensureColumn("users", "theme", "theme TEXT");
   // 已有账号从未存过皮肤：写成清透。否则本机还停在日光图版的人登录后对不上新默认。
   await client.execute(`UPDATE users SET theme = 'clear' WHERE theme IS NULL`);
-
-  // Cut 2: grandfather ready → settled
-  await client.execute(`
-    UPDATE observations
-    SET status = 'settled',
-        settle_tier = COALESCE(settle_tier, 'full'),
-        rarity = COALESCE(rarity, 'N'),
-        location_precise = COALESCE(location_precise, CASE WHEN lat IS NOT NULL AND lng IS NOT NULL THEN 1 ELSE 0 END),
-        alert_introduced = COALESCE(alert_introduced, 0),
-        settled_at = COALESCE(settled_at, updated_at)
-    WHERE status = 'ready'
-  `);
 
   await client.executeMultiple(`
     CREATE TABLE IF NOT EXISTS admin_users (

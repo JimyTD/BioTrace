@@ -15,63 +15,6 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 
 export type AdminUser = { id: string; username: string; createdAt: string | null };
 
-export type RarityCacheItem = {
-  cacheKey: string;
-  rarity: string;
-  source: string;
-  fetchedAt: string | null;
-  /** 量表总分；名录闸命中的行为 99。 */
-  score: number | null;
-  /** 生效模型名；跨批降级时是逗号分隔的多个。 */
-  model: string | null;
-  samples: number | null;
-  listLevel: string | null;
-  version: string | null;
-  countryCode: string | null;
-  taxonKey: string | null;
-  observationCount: number;
-};
-
-export type RarityCacheEntry = RarityCacheItem & {
-  /** 12 题合并后的三态答案 */
-  items: Record<string, boolean | null> | null;
-  adjustments: string[];
-  reasons: Record<string, string>;
-  observations: Array<{
-    id: string;
-    status: string;
-    rarity: string | null;
-    commonName: string | null;
-    scientificName: string | null;
-    countryCode: string | null;
-    userId: string;
-  }>;
-};
-
-export type RarityCacheRescore = {
-  ok: boolean;
-  cacheKey: string;
-  previousRarity: string | null;
-  rarity: string;
-  source: string;
-  score: number | null;
-  model: string | null;
-  samples: number;
-  listLevel: string | null;
-  adjustments: string[];
-  fetchedAt: string | null;
-  observationsUpdated: number;
-  collectionsUpdated: number;
-};
-
-export type RarityModelHealth = {
-  model: string;
-  status: string;
-  coolUntil: number | null;
-  lastOkAt: number | null;
-  lastError: string | null;
-};
-
 export const adminApi = {
   login: (username: string, password: string) =>
     req<{ admin: AdminUser }>("/login", {
@@ -109,37 +52,5 @@ export const adminApi = {
   storage: () => req<Record<string, unknown>>("/storage"),
   deleteOrphans: (ids: string[]) =>
     req("/storage/orphans/delete", { method: "POST", body: JSON.stringify({ ids }) }),
-  clearRarityCache: (body: { all?: boolean; prefix?: string }) =>
-    req<{ ok: boolean; removed: number }>("/rarity-cache/clear", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  rarityCache: (params?: { q?: string; limit?: string; offset?: string }) => {
-    const qs = new URLSearchParams(params).toString();
-    return req<{ items: RarityCacheItem[]; total: number }>(`/rarity-cache${qs ? `?${qs}` : ""}`);
-  },
-  rarityCacheEntry: (key: string) =>
-    req<RarityCacheEntry>(`/rarity-cache/entry?key=${encodeURIComponent(key)}`),
-  deleteRarityCache: (key: string) =>
-    req<{ ok: boolean; removed: number }>("/rarity-cache/delete", {
-      method: "POST",
-      body: JSON.stringify({ key }),
-    }),
-  rescoreRarityCache: (key: string) =>
-    req<RarityCacheRescore>("/rarity-cache/rescore", {
-      method: "POST",
-      body: JSON.stringify({ key }),
-    }),
-  recomputeRarityCache: (limit?: number) =>
-    req<{
-      ok: boolean;
-      processed: number;
-      remaining: number;
-      failed: string[];
-    }>("/rarity-cache/recompute", {
-      method: "POST",
-      body: JSON.stringify(limit == null ? {} : { limit }),
-    }),
-  rarityModels: () => req<{ models: RarityModelHealth[] }>("/rarity-models"),
   audit: () => req<{ items: unknown[] }>("/audit"),
 };

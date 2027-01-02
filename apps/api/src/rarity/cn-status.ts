@@ -130,7 +130,7 @@ function lookupIndex<T>(
 }
 
 /**
- * 名录查表，不问模型。顺序：IUCN 轴（EX/EW/CR→XR）→ 中国一级 → 二级 → 三有。
+ * 查询存续与保护信息，不在这里判定稀有度。
  * 查不到 = 不在这些表里，不是模型猜测。
  * 匹配只走精确学名、官方备注异名、Genus spp.、中文名去括号；不做编辑距离。
  */
@@ -181,25 +181,8 @@ export function lookupCnStatus(
 }
 
 /**
- * 名录生效范围：中国的法域名录只在「中国境内」成立，境外拍摄不适用。
- *
- * 历史：这里不看国别，导致在日本拍的丹顶鹤也挂「国家一级」——名录里确实有
- * 这个物种，但那是中国法域的保护状态，不是这张照片所在地的状态。
- * 引入种告警（introduced/index.ts）一开始就按国别查，保护名录这条漏了。
- */
-export const LIST_JURISDICTION = "CN";
-
-/** 国别是否落在中国法域内。无国别按 CN 处理，与 rarity/scale effectiveCountry 同口径。 */
-export function isListJurisdiction(countryCode: string | null | undefined): boolean {
-  const cc = countryCode?.trim().toUpperCase();
-  return !cc || cc === LIST_JURISDICTION;
-}
-
-/**
+ * 评分和标签全球使用同一份中国名录。只有引入提示需要拍摄地国别。
  * 名录查名要把识图原名和 GBIF 接受名都试一遍：同物异名时往往只有一个在名录里。
- *
- * countryCode 缺省视为中国，行为与改动前一致；传入非 CN 时返回空名录状态，
- * 标签、稀有度加成、灭绝门三条通道一起失效，避免「标签没了但档位还按保护种加成」。
  */
 export function lookupListed(input: {
   scientificName?: string | null;
@@ -207,11 +190,10 @@ export function lookupListed(input: {
   label?: string | null;
   /** 驯养个体：名录四项全豁免，家犬不领狼的二级。 */
   domesticated?: boolean;
-  /** 拍摄地国别；无或 CN 才套中国名录。 */
+  /** 兼容旧调用方传入拍摄地；查中国名录时始终忽略。 */
   countryCode?: string | null;
 }): CnStatus {
   if (input.domesticated) return EMPTY_CN_STATUS;
-  if (!isListJurisdiction(input.countryCode)) return EMPTY_CN_STATUS;
   const names = [input.scientificName?.trim(), input.taxonKey?.trim()].filter(
     (n): n is string => Boolean(n),
   );
@@ -227,7 +209,7 @@ export function lookupListed(input: {
 /** 展示用：按命中枚举。一级/二级互斥；三有可与保护级同时出现。引入种由调用方传入。 */
 export function statusTagsFrom(listed: CnStatus, introduced = false): StatusTag[] {
   const tags: StatusTag[] = [];
-  if (listed.extinct) tags.push("extinct");
+  if (listed.extinctStatus === "EX") tags.push("extinct");
   if (listed.class_i) tags.push("class_i");
   else if (listed.class_ii) tags.push("class_ii");
   if (listed.sanyou) tags.push("sanyou");
@@ -235,7 +217,7 @@ export function statusTagsFrom(listed: CnStatus, introduced = false): StatusTag[
   return tags;
 }
 
-/** 中国国家重点保护。查不到 = 非名录内。境外拍摄不套（见 isListJurisdiction）。 */
+/** 中国国家重点保护。查不到 = 非名录内。 */
 export function lookupCnProtected(
   scientificName: string | null | undefined,
   chineseName?: string | null,

@@ -4,6 +4,7 @@ import maplibregl, { Map } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { t } from "@biotrace/messages";
 import { api, type Observation } from "../api";
+import { taxonDisplay, taxonRankLabel } from "../taxonDisplay";
 import { MapMarker, visibleGroups } from "../components/MapMarkers";
 import { hasValidCoords } from "../geo";
 import { easeOutCubic, prefersReducedMotion, tween } from "../motion";
@@ -21,7 +22,10 @@ import {
 function obsTitle(obs: Observation) {
   if (obs.status === "pending_settle") return t("status.pending_settle");
   if (obs.status === "analyzing") return t("status.analyzing");
-  return obs.commonName || obs.scientificName || t("map.observationFallback");
+  const names = taxonDisplay(obs);
+  const title = names.title ?? t("map.observationFallback");
+  if (obs.status !== "settled" || !obs.catalogTaxon) return title;
+  return [title, taxonRankLabel(names.rank), obs.rarity].filter(Boolean).join(" · ");
 }
 
 function obsHref(obs: Observation) {

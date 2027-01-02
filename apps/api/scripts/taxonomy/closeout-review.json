@@ -1,0 +1,96 @@
+{
+  "version": "biotrace-cn-global-preview-5-zh4",
+  "source": "biotrace-closeout-1",
+  "labels": {
+    "Hippopotamus amphibius": "河马",
+    "Tachyglossus aculeatus": "短吻针鼹",
+    "Agalychnis callidryas": "红眼树蛙",
+    "Victoria amazonica": "亚马孙王莲",
+    "Rafflesia arnoldi": "大王花",
+    "Dionaea muscipula": "捕蝇草",
+    "Amanita phalloides": "毒鹅膏",
+    "Dynastes hercules": "长戟大兜虫",
+    "Goliathus goliatus": "大角花金龟",
+    "Megasoma elephas": "象兜虫",
+    "Crocodylus niloticus": "尼罗鳄",
+    "Ranoidea caerulea": "澳洲绿树蛙"
+  },
+  "support": [
+    "Brachyiulini"
+  ],
+  "survival": {
+    "Spongaster pentas": [
+      "facts",
+      "现生与化石证据不一致，不以化石记录判灭绝",
+      "https://www.mikrotax.org/radiolaria/cenozoic/Spongaster_pentas"
+    ],
+    "Caprimulgus centralasicus": [
+      "prior",
+      "极少历史记录，未确认灭绝"
+    ],
+    "Psephurus": [
+      "only-child",
+      "Psephurus gladius"
+    ],
+    "Garrulax courtoisi subsp. simaoensis": [
+      "prior",
+      "不将长期无记录等同已灭绝"
+    ],
+    "Lipotidae": [
+      "prior",
+      "沿用现有专门判卷，功能性灭绝不自动外推到科"
+    ],
+    "Psephurus gladius": [
+      "EX",
+      "白鲟灭绝单列",
+      "https://iucn.org/press-release/202207/migratory-monarch-butterfly-now-endangered-iucn-red-list"
+    ],
+    "Cynops chenggongensis": [
+      "prior",
+      "存续不确定不授灭绝档"
+    ],
+    "Acipenser dabryanus": [
+      "prior",
+      "野外灭绝与物种灭绝分开",
+      "https://iucn.org/press-release/202207/migratory-monarch-butterfly-now-endangered-iucn-red-list"
+    ],
+    "Lipotes": [
+      "prior",
+      "存续不明沿用该属原判"
+    ],
+    "Cyprinus yunnanensis": [
+      "prior",
+      "存续待核，沿用原判"
+    ],
+    "Anabarilius polylepis": [
+      "prior",
+      "不采信同名或近名种的灭绝记录"
+    ],
+    "Anabarilius macrolepis": [
+      "EX",
+      "中国生物多样性红色名录第1589项",
+      "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202305/W020230522536559098623.pdf#page=265"
+    ],
+    "Cyprinus yilongensis": [
+      "EX",
+      "中国生物多样性红色名录第1590项",
+      "https://www.mee.gov.cn/xxgk2018/xxgk/xxgk01/202305/W020230522536559098623.pdf#page=265"
+    ],
+    "Cyprinus micristius": [
+      "prior",
+      "存续不确定沿用原判"
+    ],
+    "Anabarilius andersoni": [
+      "prior",
+      "仅有野生种群减少依据"
+    ],
+    "Stenodus leucichthys": [
+      "facts",
+      "不将狭义种野外存续难题扩展到已另列的近缘种"
+    ],
+    "Lipotes vexillifer": [
+      "prior",
+      "功能性灭绝或可能灭绝不等同确认灭绝，按原卷保留LR"
+    ]
+  }
+}

@@ -1,5 +1,30 @@
 import { t } from "@biotrace/messages";
 
+export type CatalogNode = {
+  taxonId: string;
+  speciesId: string | null;
+  rank: string;
+  name: string;
+  displayName: string;
+};
+
+/** 只包含已公开的定名和父链。原始识图字段仍独立保留。 */
+export type CatalogTaxon = CatalogNode & {
+  version: string;
+  gradeVersion: string;
+  identity: "O" | "D";
+  lineage: CatalogNode[];
+};
+export type CatalogBranch = {
+  version: string;
+  gradeVersion: string;
+  node: CatalogNode & { direct:number; descendants:number; childCount:number };
+  lineage: CatalogNode[];
+  children: (CatalogNode & { direct:number; descendants:number; childCount:number })[];
+  next: number | null;
+};
+export type CatalogSearchHit = CatalogNode & { kingdom:string; parent:string | null };
+
 export type TaxonomyName = { name_la: string | null; name_zh: string | null };
 export type Taxonomy = {
   kingdom: TaxonomyName;
@@ -10,6 +35,7 @@ export type Taxonomy = {
   genus: TaxonomyName;
   species: TaxonomyName;
 };
+export type CollectionTaxonomy = Taxonomy & { bt?: CatalogTaxon | null };
 
 export type User = {
   id: string;
@@ -96,6 +122,7 @@ export type Observation = {
   /** 保护名录 + 引入种；待开包为空。 */
   tags?: StatusTag[];
   taxonKey: string | null;
+  catalogTaxon?: CatalogTaxon | null;
   identifyProvider: string | null;
   identifyModel?: string | null;
   /** 模型原始不合格理由；软档理由展示读这一项。 */
@@ -111,11 +138,15 @@ export type Observation = {
   pendingReveal?: boolean;
 };
 
-/** 观察页识图学名与图鉴标准名（taxonKey）不同时，返回标准名。 */
-export function acceptedScientificIfDifferent(obs: Pick<Observation, "scientificName" | "taxonKey">) {
-  const accepted = obs.taxonKey?.trim();
+export function isCatalogId(value: string) {
+  return /^bt_[0-9a-f]{24}$/i.test(value);
+}
+
+/** 只有旧版 taxonKey 是学名，名录 ID 不能作为缺名时的显示文字。 */
+export function acceptedScientificIfDifferent(obs: Pick<Observation, "scientificName" | "taxonKey" | "catalogTaxon">) {
+  const accepted = obs.catalogTaxon?.name?.trim() || obs.taxonKey?.trim();
   const raw = obs.scientificName?.trim();
-  if (!accepted || !raw) return null;
+  if (!accepted || isCatalogId(accepted) || !raw) return null;
   if (accepted.toLowerCase() === raw.toLowerCase()) return null;
   return accepted;
 }
@@ -144,7 +175,7 @@ export type CollectionEntry = {
   coverDisplayUrl: string | null;
   firstCollectedAt: string;
   updatedAt: string;
-  taxonomy?: Taxonomy | null;
+  taxonomy?: CollectionTaxonomy | null;
 };
 
 export type PetCollectionEntry = {
@@ -160,7 +191,7 @@ export type PetCollectionEntry = {
   coverDisplayUrl: string | null;
   firstCollectedAt: string;
   updatedAt: string;
-  taxonomy?: Taxonomy | null;
+  taxonomy?: CollectionTaxonomy | null;
   /** 该种已结算驯养遇见次数。列表接口带上。 */
   sightingCount?: number;
   /** 图窗用的照片，封面优先，最多六张。 */
@@ -401,12 +432,16 @@ export const api = {
     }),
   listMappedObservations: () =>
     request<{ observations: Observation[] }>("/api/observations?mapped=1"),
-  listCollection: () => request<{ entries: CollectionEntry[] }>("/api/collection"),
+  listCollection: () => request<{ entries: CollectionEntry[]; browseCatalogue?: boolean }>("/api/collection"),
+  catalogueBranch: (id:string, offset:number, signal?: AbortSignal) =>
+    request<CatalogBranch>(`/api/catalogue/branch?id=${encodeURIComponent(id)}&offset=${offset}`,{signal}),
+  catalogueSearch: (q:string, signal?: AbortSignal) =>
+    request<{version:string; hits:CatalogSearchHit[]}>(`/api/catalogue/search?q=${encodeURIComponent(q)}`,{signal}),
   getCollectionEntry: (id: string) =>
-    request<{ entry: CollectionEntry; sightings: CollectionSighting[] }>(`/api/collection/${id}`),
+    request<{ entry: CollectionEntry; sightings: CollectionSighting[] } | { redirect: { id: string; identity: "O" | "D" } }>(`/api/collection/${id}`),
   listPetCollection: () => request<{ entries: PetCollectionEntry[] }>("/api/collection/pets"),
   getPetCollectionEntry: (id: string) =>
-    request<{ entry: PetCollectionEntry; sightings: CollectionSighting[] }>(
+    request<{ entry: PetCollectionEntry; sightings: CollectionSighting[] } | { redirect: { id: string; identity: "O" | "D" } }>(
       `/api/collection/pets/${id}`,
     ),
 };

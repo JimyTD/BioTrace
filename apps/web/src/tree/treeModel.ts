@@ -3,7 +3,7 @@
  *
  * ── 节点来源（2026-09-08 起） ────────────────────────────────
  *   backbone  界→门→纲→目，来自 GBIF，人人相同，内置不查库，八界全导
- *   grown     科→属→种，从我的收集条目里长出来（野生卡与宠物卡都挂；同一种不新开节点）
+ *   grown     个人收录带回的完整名录父链，含各亚级；缺名录的旧条目仍走七级。
  *
  * 根系三界（细菌/古菌/病毒）的门/纲/目真数据已于 2026-09-08 入库，
  * 科属种照旧动态生长。历史上根系曾整段用 filler 假枝表达
@@ -12,14 +12,17 @@
  * docs/features/物种树.md §6）。
  * 万一真拍到蓝藻水华：条目自带完整 taxonomy，会命中真骨架门枝。
  *
- * ── 节点 id 的形式：`<rank序号>:<拉丁名>` ───────────────────
+ * 名录节点一律用 taxonId。以下旧键只供静态骨架、旧条目和历史链接使用。
+ * ── 旧 id 的形式：`<rank序号>:<拉丁名>` ───────────────────
  * rank 必须参与，因为拉丁名在同一界内会重复（单型分类单元）：
  *   Diplura 纲 ← Arthropoda      「双尾纲」
  *   Diplura 目 ← Diplura(纲)     「双尾目」，父是同名的纲
  * 不带 rank 的话这些节点会自己当自己的父级 → 建树成环。
  */
 import { t } from "@biotrace/messages";
-import type { Taxonomy } from "../api";
+import { isCatalogId, type CatalogNode, type CatalogTaxon, type CollectionTaxonomy, type Taxonomy } from "../api";
+import { taxonDisplay, taxonText } from "../taxonDisplay";
+export { taxonRankLabel as rankLabel } from "../taxonDisplay";
 import { BACKBONE_ZH } from "../data/backboneZh";
 import backboneRaw from "../data/backbone.json";
 
@@ -35,7 +38,8 @@ export type TreeCollectible = {
   scientificName: string | null;
   coverDisplayUrl: string | null;
   coverObservationId?: string | null;
-  taxonomy?: Taxonomy | null;
+  taxonomy?: CollectionTaxonomy | null;
+  sightingCount?: number;
 };
 
 export type TreeCollectibleInput = Omit<TreeCollectible, "track"> & { track?: "wild" | "pet" };
@@ -53,6 +57,7 @@ export function toTreeCollectible(
     coverDisplayUrl: e.coverDisplayUrl,
     coverObservationId: e.coverObservationId,
     taxonomy: e.taxonomy ?? null,
+    sightingCount: e.sightingCount,
   };
 }
 
@@ -61,8 +66,10 @@ export type Zone = "crown" | "basal" | "root";
 
 export type TreeNode = {
   id: string;
-  /** rank 序号，0=界 … 6=种 */
+  /** 旧版画面参数的索引，不表示真实阶元或是否可下钻。 */
   lvl: number;
+  rank: string;
+  speciesId: string | null;
   la: string;
   /** 中文名；没有通行中译时为 null，界面显示拉丁名 */
   zh: string | null;
@@ -73,6 +80,11 @@ export type TreeNode = {
   ch: TreeNode[];
   /** 该支下的收集条目数（自底向上累加） */
   got: number;
+  speciesCount: number;
+  subspeciesCount: number;
+  /** 旧接口未给次数时不推断。 */
+  sightingCount: number | null;
+  hasCatalog: boolean;
   /** 住在这一级的条目（识别只到科时就住在科级；同种可同时有野生卡和宠物卡） */
   own: TreeCollectible[];
   /** 代表照片 */
@@ -109,6 +121,27 @@ export function labelOf(n: TreeNode) {
   return n.zh ?? n.la;
 }
 
+export function recordName(e: TreeCollectible) {
+  return taxonDisplay(e).title ?? t("tree3d.unnamed");
+}
+
+export function isDomestic(e: TreeCollectible) {
+  return e.taxonomy?.bt ? e.taxonomy.bt.identity === "D" : e.track === "pet";
+}
+
+/** 种本身也可以有下级。图谱只把没有下级的种和种下节点绘成叶片。 */
+export function isTreeLeaf(n: TreeNode) {
+  return n.speciesId !== null && !n.ch.length;
+}
+
+export function collectionSummary(n: TreeNode) {
+  if (!n.hasCatalog) return "";
+  const parts = [t("tree3d.direct", { count: n.own.length }),
+    t("tree3d.diversity", { species: n.speciesCount, subspecies: n.subspeciesCount })];
+  if (n.sightingCount != null) parts.push(t("collection.encounters", { count: n.sightingCount }));
+  return parts.join(" · ");
+}
+
 /** 一茬最多几根可认的子枝。和总览 8 界同一只手数，不是某个类群的特例。 */
 export const FAN_BATCH = 8;
 
@@ -142,6 +175,8 @@ export function batchKids(kids: TreeNode[], page: number) {
 
 function mkNode(o: Partial<TreeNode> & { id: string; lvl: number; la: string }): TreeNode {
   return {
+    rank: RANKS[o.lvl] ?? "",
+    speciesId: RANKS[o.lvl] === "species" ? o.id : null,
     zh: null,
     kingdom: "",
     zone: "crown",
@@ -149,6 +184,10 @@ function mkNode(o: Partial<TreeNode> & { id: string; lvl: number; la: string }):
     parent: null,
     ch: [],
     got: 0,
+    speciesCount: 0,
+    subspeciesCount: 0,
+    sightingCount: 0,
+    hasCatalog: false,
     own: [],
     coverUrl: null,
     term: false,
@@ -176,6 +215,8 @@ export type SpeciesTree = {
   root: TreeNode;
   /** id → 节点，用于 URL ↔ 焦点互转 */
   byId: Map<string, TreeNode>;
+  /** 旧链接单独索引，不重复参与漫游抽选和遍历。重名不默认选第一条。 */
+  aliases: Map<string, TreeNode | null>;
   totalGot: number;
   /** 骨架节点数（不含 filler） */
   realCount: number;
@@ -185,7 +226,7 @@ export type SpeciesTree = {
  * 建树。
  * 骨架先铺开，再把收集条目挂上去；条目路径上缺失的层级即时补出（src="grown"）。
  */
-export function buildSpeciesTree(entries: TreeCollectibleInput[]): SpeciesTree {
+export function buildSpeciesTree(entries: TreeCollectibleInput[], browse: CatalogNode[][] = []): SpeciesTree {
   const F: Record<string, number> = {};
   DOC.fields.forEach((f, i) => (F[f] = i));
   const byId = new Map<string, TreeNode>();
@@ -235,11 +276,34 @@ export function buildSpeciesTree(entries: TreeCollectibleInput[]): SpeciesTree {
 
   const realCount = byId.size;
 
-  // ── 3. 挂收集条目（野生 + 宠物都挂同一种节点） ──
+  // ── 3. 先按名录定父链，再接旧条目。两种卡共享节点，各自保留路由和封面。 ──
+  const aliases = new Map<string, TreeNode | null>();
+  const legacy: TreeCollectible[] = [];
+  const cards = new Set<string>();
   for (const e of entries) {
     if (!e.taxonomy) continue;
-    attachEntry(root, byId, { ...e, track: e.track ?? "wild" }, e.taxonomy);
+    const bt = e.taxonomy.bt;
+    const item = toTreeCollectible(e, e.track ?? (bt?.identity === "D" ? "pet" : "wild"));
+    if (!bt) {
+      legacy.push(item);
+      continue;
+    }
+    const key = bt.taxonId + ":" + bt.identity;
+    if (cards.has(key)) continue;
+    const node = attachCatalog(root, byId, aliases, bt);
+    if (!node) {
+      legacy.push(item);
+      continue;
+    }
+    cards.add(key);
+    node.own.push(item);
   }
+  // Browsing the catalogue never appends a collectible or increments got.
+  for (const path of browse) {
+    const leaf = path.at(-1);
+    if (leaf) attachCatalog(root, byId, aliases, { ...leaf, lineage:path });
+  }
+  for (const e of legacy) attachEntry(root, byId, aliases, e, e.taxonomy!);
 
   // 种级俗名：只养狗写「家犬」；有野狼则写「狼」。不新开节点。
   applyCollectedSpeciesZh(root);
@@ -251,7 +315,7 @@ export function buildSpeciesTree(entries: TreeCollectibleInput[]): SpeciesTree {
   // 树冠三界叶量拉齐：不跟真实末端数走（动物 659 端 vs 植物 253）。
   equalizeCrownFoliage(root);
 
-  return { root, byId, totalGot: root.got, realCount };
+  return { root, byId, aliases, totalGot: root.got, realCount };
 }
 
 /**
@@ -265,7 +329,7 @@ const FILL_LEAF_BY_LVL = [0, 30, 40, 58, 26, 14, 0];
 
 function finalize(n: TreeNode, sib: number) {
   n.sib = sib;
-  if (n.ch.length === 0 && n.lvl >= 0 && n.lvl < 6) {
+  if (n.ch.length === 0 && n.lvl >= 0 && !isTreeLeaf(n)) {
     // 末端且不是种 → 用假叶簇表达「这里有很多物种，你还没走进去」
     const seed = strHash(n.id);
     const base = FILL_LEAF_BY_LVL[n.lvl] ?? 12;
@@ -302,20 +366,98 @@ function equalizeCrownFoliage(root: TreeNode) {
   }
 }
 
-const TAX_RANKS: (keyof Taxonomy)[] = [
-  "kingdom",
-  "phylum",
-  "class",
-  "order",
-  "family",
-  "genus",
-  "species",
-];
+/** 兼容旧单键及更早的拉丁名路径。允许路径中插入新阶元，但不猜测重名目标。 */
+export function resolveTreeNode(tree: SpeciesTree, id: string | null): TreeNode | undefined {
+  if (!id) return tree.root;
+  if (tree.aliases.has(id)) return tree.aliases.get(id) ?? undefined;
+  const exact = tree.byId.get(id);
+  if (exact) return exact;
+  const path = id.split("/").filter(Boolean);
+  let match: TreeNode | undefined;
+  for (const node of tree.byId.values()) {
+    if (node.la !== path.at(-1)) continue;
+    let index = 0;
+    for (const ancestor of chainOf(node)) {
+      if (ancestor.la === path[index]) index++;
+    }
+    if (index !== path.length) continue;
+    if (match) return undefined;
+    match = node;
+  }
+  return match;
+}
+
+type CatalogPath = CatalogNode & Pick<CatalogTaxon, "lineage">;
+function catalogPath(bt: CatalogPath): CatalogNode[] | null {
+  if (!Array.isArray(bt.lineage)) return null;
+  // 接受含自身的全链，也能读仅含祖先的早期快照。卡面名取对应身份。
+  const nodes = bt.lineage.slice();
+  if (nodes.at(-1)?.taxonId === bt.taxonId) nodes.pop();
+  nodes.push(bt);
+  const seen = new Set<string>();
+  for (const node of nodes) {
+    if (!node || !isCatalogId(node.taxonId) || seen.has(node.taxonId) ||
+      !node.rank?.trim() || !node.name?.trim() || isCatalogId(node.name.trim())) return null;
+    seen.add(node.taxonId);
+  }
+  return nodes;
+}
+
+function attachCatalog(
+  root: TreeNode,
+  byId: Map<string, TreeNode>,
+  aliases: SpeciesTree["aliases"],
+  bt: CatalogPath,
+) {
+  const path = catalogPath(bt);
+  if (!path) return null;
+  let parent = root;
+  for (const part of path) {
+    const id = part.taxonId;
+    const known = byId.get(id);
+    if (known) {
+      if (known.parent !== parent) return null;
+      parent = known;
+      continue;
+    }
+    const rank = part.rank.trim().toLowerCase().replace(/[\s_-]+/g, "");
+    const la = part.name.trim();
+    const display = taxonText(part.displayName);
+    const zh = display !== la ? display : null;
+    const primary = RANKS.indexOf(rank as Rank);
+    const kingdom = rank === "kingdom" || parent === root ? la : parent.kingdom;
+    const lvl = primary >= 0 ? primary : part.speciesId ? 7 : Math.max(0, parent.lvl);
+    const legacyId = primary >= 0 || (rank === "domain" && la in DOC.zones)
+      ? nodeId(Math.max(0, primary), la) : null;
+    const old = legacyId ? byId.get(legacyId) : undefined;
+    // 只复用同界尚未认领的静态骨架。真实链在纲和目之间插入亚纲时，整枝随目移动。
+    const reuse = old?.src === "backbone" && old.kingdom === kingdom && !old.hasCatalog;
+    const node = reuse ? old : mkNode({ id, la, lvl, kingdom, src: "grown" });
+    if (reuse) {
+      byId.delete(old.id);
+      node.id = id;
+    }
+    if (node.parent !== parent) {
+      if (node.parent) node.parent.ch = node.parent.ch.filter(c => c !== node);
+      node.parent = parent;
+      parent.ch.push(node);
+    }
+    node.rank = rank;
+    node.hasCatalog = true;
+    node.speciesId = rank === "species" ? id : part.speciesId ?? null;
+    node.zh = zh ?? node.zh;
+    node.zone = (DOC.zones[kingdom] as Zone) ?? parent.zone;
+    byId.set(id, node);
+    if (legacyId) aliases.set(legacyId, aliases.has(legacyId) || (old && !reuse) ? null : node);
+    parent = node;
+  }
+  return parent;
+}
 
 /** 条目最细的可靠阶元 = 它「住」在哪一级。 */
 function homeLvl(tax: Taxonomy): number {
-  for (let i = TAX_RANKS.length - 1; i >= 0; i--) {
-    if (tax[TAX_RANKS[i]]?.name_la?.trim()) return i;
+  for (let i = RANKS.length - 1; i >= 0; i--) {
+    if (taxonText(tax[RANKS[i]]?.name_la)) return i;
   }
   return -1;
 }
@@ -332,6 +474,7 @@ function homeLvl(tax: Taxonomy): number {
 function attachEntry(
   root: TreeNode,
   byId: Map<string, TreeNode>,
+  aliases: SpeciesTree["aliases"],
   e: TreeCollectible,
   tax: Taxonomy,
 ) {
@@ -342,10 +485,11 @@ function attachEntry(
   let lastMatched = -1;
 
   for (let lvl = 0; lvl <= home; lvl++) {
-    const la = tax[TAX_RANKS[lvl]]?.name_la?.trim();
+    const la = taxonText(tax[RANKS[lvl]]?.name_la);
     if (!la) continue;
     const id = nodeId(lvl, la);
-    let n = byId.get(id);
+    const alias = aliases.get(id);
+    let n = byId.get(id) ?? (alias && (!cur.kingdom || alias.kingdom === cur.kingdom) ? alias : undefined);
 
     if (n) {
       // 命中骨架。若它不是 cur 的后代（跳级导致），仍以它为准 —— 骨架是权威
@@ -359,7 +503,7 @@ function attachEntry(
       id,
       lvl,
       la,
-      zh: tax[TAX_RANKS[lvl]]?.name_zh?.trim() || BACKBONE_ZH[id] || null,
+      zh: taxonText(tax[RANKS[lvl]]?.name_zh) || BACKBONE_ZH[id] || null,
       kingdom: cur.kingdom || la,
       zone: cur.zone,
       src: "grown",
@@ -378,22 +522,41 @@ function attachEntry(
 /** 种级节点的中文名按收集来源选：宠物卡俗名优先于分类学父种名（狼/家犬）。 */
 function applyCollectedSpeciesZh(n: TreeNode) {
   for (const c of n.ch) applyCollectedSpeciesZh(c);
-  if (n.lvl !== 6 || n.own.length === 0) return;
+  if (n.own.length === 0) return;
+  if (n.hasCatalog) {
+    const bt = (n.own.find(e => e.taxonomy?.bt?.identity === "O") ?? n.own[0]).taxonomy?.bt;
+    const name = taxonText(bt?.displayName);
+    if (name) n.zh = name === n.la ? null : name;
+    return;
+  }
+  if (n.rank !== "species") return;
   const wild = n.own.find((e) => e.track !== "pet");
   const pet = n.own.find((e) => e.track === "pet");
   if (wild) {
-    const name = wild.commonName?.trim();
+    const name = taxonText(wild.commonName);
     if (name) n.zh = name;
     return;
   }
-  const name = pet?.commonName?.trim();
+  const name = taxonText(pet?.commonName);
   if (name) n.zh = name;
 }
 
-function rollup(n: TreeNode): number {
-  let got = n.own.length;
-  for (const c of n.ch) got += rollup(c);
-  n.got = got;
+function rollup(n: TreeNode): Set<string> {
+  const species = new Set<string>();
+  if (n.own.length && n.speciesId) species.add(n.speciesId);
+  n.got = n.own.length;
+  n.subspeciesCount = Number(n.rank === "subspecies" && n.got > 0);
+  for (const e of n.own) {
+    n.sightingCount = n.sightingCount == null || e.sightingCount == null ? null : n.sightingCount + e.sightingCount;
+  }
+  for (const c of n.ch) {
+    for (const id of rollup(c)) species.add(id);
+    n.hasCatalog ||= c.hasCatalog;
+    n.got += c.got;
+    n.subspeciesCount += c.subspeciesCount;
+    n.sightingCount = n.sightingCount == null || c.sightingCount == null ? null : n.sightingCount + c.sightingCount;
+  }
+  n.speciesCount = species.size;
   if (!n.coverUrl) {
     const mine = n.own.find((e) => e.coverDisplayUrl);
     n.coverUrl = mine?.coverDisplayUrl ?? null;
@@ -406,7 +569,7 @@ function rollup(n: TreeNode): number {
       }
     }
   }
-  return got;
+  return species;
 }
 
 /** 从节点走到根的链，用于面包屑。 */

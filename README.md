@@ -13,7 +13,7 @@
 
 ## 本机启动
 
-需要 Node 20+、pnpm。
+本机验证使用 Node 24、pnpm。API 依赖配套的名录和固定评分文件。旧库需先在隔离副本完成转换。参见[名录及迁移手册](apps/api/scripts/taxonomy/README.md)。
 
 ```powershell
 cd D:\Fun\BioTrace
@@ -21,6 +21,12 @@ Copy-Item .env.example apps\api\.env   # 若尚无创建
 # 编辑 apps\api\.env，填入 GEMINI_API_KEY（可选；没有也能测上传/失败态）
 
 pnpm install
+# 本地预览使用独立数据库。以下路径需已生成候选包。
+$env:BIOTRACE_CATALOGUE_MODE = 'preview'
+$env:BIOTRACE_CATALOGUE_PATH = (Resolve-Path apps/api/scripts/out/taxonomy-fixed-rc3/catalogue/catalogue.sqlite).Path
+$env:BIOTRACE_SCORES_PATH = (Resolve-Path apps/api/scripts/out/taxonomy-fixed-rc3/scores/scores.sqlite).Path
+$env:DATABASE_URL = 'file:../../data/catalogue-preview-rc3.db'
+$env:UPLOAD_DIR = '../../data/catalogue-preview-uploads'
 pnpm dev
 ```
 
@@ -44,7 +50,7 @@ HTTPS_PROXY=http://127.0.0.1:7890
 |---|---|---|---|
 | 底图瓦片 | 地图页显示 | `VITE_TIANDITU_KEY`（放`apps/web/.env.local`） | **浏览器端**，需配域名白名单 |
 | 底图备用（可选） | 主 key 瓦片失败时切换 | `VITE_TIANDITU_KEY_FALLBACK` / `VITE_TIANDITU_KEY_FALLBACK_2`（也可在前者逗号分隔多把） | **浏览器端** |
-| 逆地理编码 | 坐标 → 国家，喂给稀有度与引入种判定 | `TIANDITU_SERVER_KEY`（放 `apps/api/.env`） | **服务端** |
+| 逆地理编码 | 坐标 → 拍摄国家和地名，供地点展示与当地引入种判断。稀有度统一按中国视角评定 | `TIANDITU_SERVER_KEY`（放 `apps/api/.env`） | **服务端** |
 
 浏览器端与服务端**不可混用**。申请：<https://console.tianditu.gov.cn/> → 应用管理 → 创建应用，个人实名即可；备用底图同账号再开浏览器端应用即可，不必新账号。
 

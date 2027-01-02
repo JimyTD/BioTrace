@@ -56,7 +56,7 @@ export function SettlePackStage({
 
         <img className="settle-pack-shell" src={settlePackSealedUrl()} alt="" />
 
-        {rarity ? <RaritySeal rarity={rarity} /> : null}
+        {phase === "open" && rarity ? <RaritySeal rarity={rarity} /> : null}
       </div>
       {openAction && (
         <div className="settle-actions">

@@ -10,6 +10,14 @@ import {
 } from "../androidUpdate";
 import { MeSubHead } from "../components/MeSubHead";
 
+const catalogueCredits = [
+  ["me.catalogueChina", "https://www.gbifchina.org.cn/resource?r=chinacol2023&v=1.1", "by-nc"],
+  ["me.catalogueWorld", "https://doi.org/10.48580/dgr6n", "by"],
+  ["me.catalogueTai", "https://taicol.tw/zh-hant/policy", "by"],
+  ["me.catalogueGBIF", "https://doi.org/10.15468/39omei", "by"],
+  ["me.catalogueNCBI", "https://www.ncbi.nlm.nih.gov/guide/taxonomy/", null],
+] as const;
+
 export default function MeAboutPage() {
   const nativeAndroid = isNativeAndroidShell();
   const [localVersion, setLocalVersion] = useState<{
@@ -98,6 +106,23 @@ export default function MeAboutPage() {
           </>
         ) : null}
       </div>
+      <details className="me-section">
+        <summary>{t("me.catalogueCredits")}</summary>
+        <p className="muted">{t("me.catalogueUse")}</p>
+        {catalogueCredits.map(([label, source, license]) => (
+          <p key={label}>
+            <a href={source} target="_blank" rel="noreferrer">{t(label)}</a>
+            {license && (
+              <>
+                <br />
+                <a href={`https://creativecommons.org/licenses/${license}/4.0/deed.zh-hans`} target="_blank" rel="noreferrer">
+                  {t(license === "by" ? "me.catalogueBy" : "me.catalogueByNC")}
+                </a>
+              </>
+            )}
+          </p>
+        ))}
+      </details>
     </div>
   );
 }

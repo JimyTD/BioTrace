@@ -1,14 +1,19 @@
-import { formatRank, t } from "@biotrace/messages";
+import { t } from "@biotrace/messages";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useBackClose } from "../androidBack";
-import { api } from "../api";
+import { api, type CatalogNode } from "../api";
+import { taxonDisplay } from "../taxonDisplay";
 import { prefersReducedMotion } from "../motion";
 import {
   buildSpeciesTree,
   chainOf,
   collectEntries,
+  collectionSummary,
+  isDomestic,
   labelOf,
-  RANKS,
+  rankLabel,
+  recordName as name,
+  resolveTreeNode,
   type TreeNode,
   type TreeCollectibleInput,
   type TreeCollectible,
@@ -28,6 +33,7 @@ import "../themes/living-tree.css";
 type Props = {
   userId?: string;
   entries: TreeCollectibleInput[];
+  browse?: CatalogNode[][];
   initialEntry?: Pick<TreeCollectible, "track" | "id">;
   focusId: string | null;
   onFocusChange: (id: string | null) => void;
@@ -39,8 +45,9 @@ type Props = {
 type Sheet = "index" | "records" | null;
 type Arrival = { node: TreeNode; entry?: TreeCollectible };
 const styleOf = (n: TreeNode) => (n.lvl < 0 ? undefined : ({ "--leaf": lineage(n).swatch } as CSSProperties));
-const rank = (n: TreeNode) => formatRank(RANKS[n.lvl]);
-const name = (e: TreeCollectible) => e.commonName || e.scientificName || t("tree3d.unnamed");
+const rank = (n: TreeNode) => rankLabel(n.rank);
+const description = (n: TreeNode) =>
+  labelOf(n) === n.la ? rank(n) : n.hasCatalog && n.parent ? `${n.la} · ${rank(n)}` : n.la;
 const cardTitle = (item: TreeCollectible) => t(item.track === "pet" ? "detail.petCard" : "detail.speciesCard");
 
 type Mode = "painting" | "atlas";
@@ -102,7 +109,7 @@ function TourCaption({ node }: { node: TreeNode }) {
     <div className="lt-subtitle" aria-live="polite">
       <div key={node.id}>
         <strong>{labelOf(node)}</strong>
-        <i>{node.la === labelOf(node) ? rank(node) : node.la}</i>
+        <i>{description(node)}</i>
       </div>
       <span>
         {chainOf(node).map((n) => (
@@ -160,23 +167,26 @@ function Records({ node, open }: { node: TreeNode; open: (e: TreeCollectible) =>
     <>
       {rows.length < node.got && <p>{t("tree3d.sheetCap", { shown: rows.length })}</p>}
       <div className="lt-records">
-        {rows.map((item) => (
-          <button key={item.track + item.id} onClick={() => open(item)}>
-            {item.coverDisplayUrl && (
-              <img
-                src={item.coverDisplayUrl}
-                alt=""
-                loading="lazy"
-                onError={(e) => {
-                  e.currentTarget.hidden = true;
-                }}
-              />
-            )}
-            <span>{name(item)}</span>
-            {item.track === "pet" && <small>{t("listTag.domesticated")}</small>}
-            {item.scientificName && item.commonName && <i>{item.scientificName}</i>}
-          </button>
-        ))}
+        {rows.map((item) => {
+          const display = taxonDisplay(item);
+          return (
+            <button key={item.track + item.id} onClick={() => open(item)}>
+              {item.coverDisplayUrl && (
+                <img
+                  src={item.coverDisplayUrl}
+                  alt=""
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.hidden = true;
+                  }}
+                />
+              )}
+              <span>{display.title ?? t("tree3d.unnamed")}</span>
+              {isDomestic(item) && <small>{t("listTag.domesticated")}</small>}
+              {display.commonName && display.scientificName && <i>{display.scientificName}</i>}
+            </button>
+          );
+        })}
       </div>
     </>
   );
@@ -185,7 +195,8 @@ function Records({ node, open }: { node: TreeNode; open: (e: TreeCollectible) =>
 function BranchCard({ node, open }: { node: TreeNode; open: () => void }) {
   const title = labelOf(node);
   const latin = title !== node.la ? node.la : "";
-  const detail = countOf(node) || rank(node);
+  const groups = countOf(node);
+  const detail = node.hasCatalog && groups ? `${rank(node)} · ${groups}` : groups || rank(node);
   const status = node.got
     ? t("tree3d.statGot", { count: node.got })
     : t(kvis(node.kingdom).dead ? "tree3d.notCollectible" : "tree3d.noFootprint");
@@ -265,7 +276,7 @@ function Encounter({
           }}
         >
           {name(e)}
-          {e.track === "pet" && <small>{t("listTag.domesticated")}</small>}
+          {isDomestic(e) && <small>{t("listTag.domesticated")}</small>}
         </button>
       ))}
     </div>
@@ -276,7 +287,7 @@ function Encounter({
         <button ref={back} className="lt-circle" onClick={close} aria-label={t("common.close")}>
           <FieldIcon name="close" />
         </button>
-        <h2>{labelOf(node)}</h2>
+        <h2>{item ? name(item) : labelOf(node)}</h2>
         <i>
           {rank(node)} · {node.la}
         </i>
@@ -318,7 +329,7 @@ function Encounter({
           </div>
           <span>
             {rank(node)}
-            {item.track === "pet" && <> · {t("listTag.domesticated")}</>}
+            {isDomestic(item) && <> · {t("listTag.domesticated")}</>}
           </span>
         </div>
       </section>
@@ -335,7 +346,9 @@ function Encounter({
 }
 
 export default function LivingTree(props: Props) {
-  const tree = useMemo(() => buildSpeciesTree(props.entries), [props.entries]);
+  const tree = useMemo(() => buildSpeciesTree(props.entries,props.browse), [props.entries,props.browse]);
+  const focusId = useMemo(() => props.focusId ? resolveTreeNode(tree, props.focusId)?.id ?? null : null,
+    [tree, props.focusId]);
   const session = useMemo(() => treeSession(tree), [tree]);
   const storageKey = "bt_tree_view_v1:" + (props.userId ?? "demo");
   const [mode, setMode] = useState<Mode>(() => {
@@ -357,7 +370,7 @@ export default function LivingTree(props: Props) {
   }, [tree]);
   const viewer = useRef<TreeViewer | null>(null);
   const refs = useRef(props);
-  refs.current = props;
+  refs.current = { ...props, focusId };
   const [quiet, setQuiet] = useState(false);
   const [preview, setPreview] = useState<TreeNode | null>(null);
   const [arrival, setArrival] = useState<Arrival | null>(null);
@@ -484,12 +497,12 @@ export default function LivingTree(props: Props) {
   }, [tree, reduced, session, mode, storageKey]);
   useEffect(() => {
     const v = viewer.current;
-    const target = props.focusId ? (tree.byId.get(props.focusId) ?? tree.root) : tree.root;
+    const target = focusId ? (tree.byId.get(focusId) ?? tree.root) : tree.root;
     if (v && v.active() !== target) {
       setSheet(null);
-      v.seek(props.focusId);
+      v.seek(focusId);
     }
-  }, [tree, props.focusId]);
+  }, [tree, focusId]);
   useEffect(() => viewer.current?.pause(!!sheet), [sheet]);
   const back = () => {
     if (sheet) setSheet(null);
@@ -575,7 +588,7 @@ export default function LivingTree(props: Props) {
             {labelOf(focus)}
           </h1>
           <div>
-            <i>{labelOf(focus) === focus.la ? rank(focus) : focus.la}</i>
+            <i>{description(focus)}</i>
             <b>{countOf(focus)}</b>
           </div>
         </section>
@@ -668,6 +681,7 @@ export default function LivingTree(props: Props) {
           <h2>{labelOf(focus)}</h2>
           <i>
             {focus.la} · {sheet === "index" ? countOf(focus) : t("tree3d.sheetSum", { count: focus.got })}
+            {focus.hasCatalog && <> · {collectionSummary(focus)}</>}
           </i>
           {!inRoot && <Path node={focus} go={go} />}
           {sheet === "records" ? (
@@ -696,7 +710,7 @@ export default function LivingTree(props: Props) {
                       {labelOf(n)}
                       <i>
                         {n.got > 0 && <em>{t("tree3d.gotCount", { count: n.got })} · </em>}
-                        {labelOf(n) === n.la ? rank(n) : n.la}
+                        {description(n)}
                       </i>
                     </span>
                   </button>

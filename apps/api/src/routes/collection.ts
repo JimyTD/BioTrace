@@ -1,10 +1,10 @@
 import { Hono } from "hono";
-import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { requireUser, type Variables } from "../auth.js";
 import { db } from "../db/index.js";
-import { collectionEntries, observations, petCollectionEntries } from "../db/schema.js";
+import { collectionEntries, collectionRedirects, observations, petCollectionEntries } from "../db/schema.js";
 import { apiError } from "../errors.js";
-import { sanitizeUserCollection } from "../services/collection.js";
+import { collectionSourceScope, sanitizeUserCollection } from "../services/collection.js";
 import { rebuildPetTaxonForUser } from "../services/pets.js";
 import { rebuildCollectionTaxonForUser } from "../services/shared-progress.js";
 import { listTripsForUser } from "../services/trip-share.js";
@@ -14,7 +14,7 @@ import {
   serializeCollectionEntry,
   serializePetCollectionEntry,
 } from "../serialize.js";
-import { parseCollectionTaxonomy } from "../settle/taxon.js";
+import { collectionScientificName, parseCollectionTaxonomy } from "../settle/taxon.js";
 
 export const collectionRoutes = new Hono<{ Variables: Variables }>();
 collectionRoutes.use("*", requireUser);
@@ -22,10 +22,8 @@ collectionRoutes.use("*", requireUser);
 async function introducedTaxonKeys(userId: string, domesticated: boolean): Promise<Set<string>> {
   const rows = await db.query.observations.findMany({
     where: and(
-      eq(observations.userId, userId),
-      eq(observations.status, "settled"),
+      collectionSourceScope(userId, domesticated),
       eq(observations.alertIntroduced, true),
-      eq(observations.domesticated, domesticated),
     ),
     columns: { taxonKey: true },
   });
@@ -39,82 +37,36 @@ async function taxonHasIntroducedAlert(
 ): Promise<boolean> {
   const row = await db.query.observations.findFirst({
     where: and(
-      eq(observations.userId, userId),
+      collectionSourceScope(userId, domesticated),
       eq(observations.taxonKey, taxonKey),
-      eq(observations.status, "settled"),
       eq(observations.alertIntroduced, true),
-      eq(observations.domesticated, domesticated),
     ),
     columns: { id: true },
   });
   return Boolean(row);
 }
 
-/**
- * 图鉴聚合没有国别，保护标签按「这一物种在中国境内拍没拍过」定。
- *
- * 图鉴页展示的是「你遇见过它」，只要国内遇见过，中国名录对这一格就成立；
- * 只在国外拍过的物种，图鉴里不挂中国保护级。口径与观察页逐条判定保持一致，
- * 无国别视为中国（见 rarity/cn-status isListJurisdiction）。
- */
-const LIST_JURISDICTION_COUNTRIES = ["CN", ""] as const;
+type Card = { taxonKey: string; coverObservationId: string | null };
 
-async function listedTaxonKeysForUser(
-  userId: string,
-  domesticated: boolean,
-): Promise<Set<string>> {
-  const rows = await db.query.observations.findMany({
-    where: and(
-      eq(observations.userId, userId),
-      inArray(observations.status, ["pending_settle", "settled"]),
-      eq(observations.domesticated, domesticated),
-      or(
-        eq(observations.countryCode, LIST_JURISDICTION_COUNTRIES[0]),
-        eq(observations.countryCode, LIST_JURISDICTION_COUNTRIES[1]),
-        isNull(observations.countryCode),
-      ),
-    ),
-    columns: { taxonKey: true },
-  });
-  return new Set(rows.map((o) => o.taxonKey).filter((k): k is string => Boolean(k)));
-}
-
-async function hasListedTaxonForUser(
-  userId: string,
-  taxonKey: string,
-  domesticated: boolean,
-): Promise<boolean> {
-  const row = await db.query.observations.findFirst({
-    where: and(
-      eq(observations.userId, userId),
-      eq(observations.taxonKey, taxonKey),
-      inArray(observations.status, ["pending_settle", "settled"]),
-      eq(observations.domesticated, domesticated),
-      or(
-        eq(observations.countryCode, LIST_JURISDICTION_COUNTRIES[0]),
-        eq(observations.countryCode, LIST_JURISDICTION_COUNTRIES[1]),
-        isNull(observations.countryCode),
-      ),
-    ),
-    columns: { id: true },
-  });
-  return Boolean(row);
-}
-
-function sightingScope(userId: string, tripIds: string[], domesticated: boolean) {
-  return and(
-    eq(observations.status, "settled"),
-    eq(observations.domesticated, domesticated),
-    tripIds.length ? inArray(observations.tripId, tripIds) : eq(observations.userId, userId),
-  );
+async function coversForEntries(userId: string, entries: Card[], domesticated: boolean) {
+  const ids = entries.flatMap(e => e.coverObservationId ? [e.coverObservationId] : []);
+  const rows = ids.length ? await db.query.observations.findMany({
+    where: and(collectionSourceScope(userId, domesticated), inArray(observations.id, ids)),
+    columns: { id: true, taxonKey: true, displayPath: true, acceptedTaxonomyJson: true, taxonomyJson: true },
+  }) : [];
+  const covers = new Map(rows.map(row => [row.id, row]));
+  return (entry: Card) => {
+    const cover = entry.coverObservationId ? covers.get(entry.coverObservationId) : null;
+    if (!cover || cover.taxonKey !== entry.taxonKey) return { coverUrl: null, taxonomy: null };
+    return { coverUrl: observationDisplayUrl(cover.displayPath), taxonomy: parseCollectionTaxonomy(cover) };
+  };
 }
 
 async function wildCounts(userId: string) {
-  const trips = await listTripsForUser(userId);
   const rows = await db
     .select({ key: observations.taxonKey, total: count() })
     .from(observations)
-    .where(and(sightingScope(userId, trips.map(trip => trip.id), false), isNotNull(observations.taxonKey)))
+    .where(collectionSourceScope(userId, false))
     .groupBy(observations.taxonKey);
   return new Map(rows.map(row => [row.key, row.total]));
 }
@@ -126,9 +78,12 @@ async function sightingsForTaxon(
 ) {
   const memberTrips = await listTripsForUser(userId);
   const tripTitle = new Map(memberTrips.map((trip) => [trip.id, trip.title]));
-  const tripIds = memberTrips.map((trip) => trip.id);
   const sightingRows = await db.query.observations.findMany({
-    where: and(sightingScope(userId, tripIds, domesticated), eq(observations.taxonKey, taxonKey)),
+    where: and(collectionSourceScope(userId, domesticated), eq(observations.taxonKey, taxonKey)),
+    columns: {
+      id: true, displayPath: true, tripId: true, capturedAt: true, settledAt: true, createdAt: true,
+      taxonKey: true, scientificName: true, acceptedTaxonomyJson: true, breedZh: true,
+    },
     orderBy: [desc(observations.settledAt), desc(observations.createdAt)],
   });
   return sightingRows.map((obs) => {
@@ -139,17 +94,10 @@ async function sightingsForTaxon(
       tripId: obs.tripId,
       tripTitle: tripTitle.get(obs.tripId) ?? "",
       occurredAt: when.toISOString(),
-      breedZh: domesticated ? displayBreedLabel(obs.taxonKey, obs.breedZh) : null,
+      breedZh: domesticated ? displayBreedLabel(collectionScientificName(obs), obs.breedZh) : null,
     };
   });
 }
-
-type PetPlateObs = {
-  id: string;
-  taxonKey: string | null;
-  displayPath: string;
-  breedZh: string | null;
-};
 
 type PetPlateExtras = {
   sightingCount: number;
@@ -159,33 +107,21 @@ type PetPlateExtras = {
 
 async function petPlateExtras(
   userId: string,
-  rows: Array<{ taxonKey: string; coverObservationId: string | null }>,
+  rows: Card[],
 ): Promise<Map<string, PetPlateExtras>> {
   const out = new Map<string, PetPlateExtras>();
   const taxonKeys = [...new Set(rows.map((r) => r.taxonKey).filter(Boolean))];
   if (taxonKeys.length === 0) return out;
 
-  const memberTrips = await listTripsForUser(userId);
-  const tripIds = memberTrips.map((trip) => trip.id);
-  const whereBase = [
-    eq(observations.status, "settled"),
-    eq(observations.domesticated, true),
-    inArray(observations.taxonKey, taxonKeys),
-  ] as const;
-  const obs: PetPlateObs[] =
-    tripIds.length > 0
-      ? await db.query.observations.findMany({
-          where: and(...whereBase, inArray(observations.tripId, tripIds)),
-          orderBy: [desc(observations.settledAt), desc(observations.createdAt)],
-          columns: { id: true, taxonKey: true, displayPath: true, breedZh: true },
-        })
-      : await db.query.observations.findMany({
-          where: and(eq(observations.userId, userId), ...whereBase),
-          orderBy: [desc(observations.settledAt), desc(observations.createdAt)],
-          columns: { id: true, taxonKey: true, displayPath: true, breedZh: true },
-        });
-
-  const grouped = new Map<string, PetPlateObs[]>();
+  const obs = await db.query.observations.findMany({
+    where: and(collectionSourceScope(userId, true), inArray(observations.taxonKey, taxonKeys)),
+    orderBy: [desc(observations.settledAt), desc(observations.createdAt)],
+    columns: {
+      id: true, taxonKey: true, displayPath: true, breedZh: true,
+      scientificName: true, acceptedTaxonomyJson: true,
+    },
+  });
+  const grouped = new Map<string, typeof obs>();
   for (const row of obs) {
     if (!row.taxonKey) continue;
     const list = grouped.get(row.taxonKey);
@@ -211,7 +147,7 @@ async function petPlateExtras(
     const breeds: Array<string | null> = [];
     const seenBreed = new Set<string>();
     for (const item of list) {
-      const label = displayBreedLabel(entry.taxonKey, item.breedZh);
+      const label = displayBreedLabel(collectionScientificName(item), item.breedZh);
       const key = label ?? "";
       if (seenBreed.has(key)) continue;
       seenBreed.add(key);
@@ -235,32 +171,19 @@ collectionRoutes.get("/", async (c) => {
     orderBy: [desc(collectionEntries.updatedAt)],
   });
 
-  const alertedTaxa = await introducedTaxonKeys(user.id, true);
-  const listedTaxa = await listedTaxonKeysForUser(user.id, false);
+  const alertedTaxa = await introducedTaxonKeys(user.id, false);
   const counts = rows.length ? await wildCounts(user.id) : new Map<string, number>();
-  const payload = await Promise.all(
-    rows.map(async (entry) => {
-      let coverUrl: string | null = null;
-      let taxonomy = null;
-      if (entry.coverObservationId) {
-        const obs = await db.query.observations.findFirst({
-          where: eq(observations.id, entry.coverObservationId),
-        });
-        if (obs) {
-          coverUrl = observationDisplayUrl(obs.displayPath);
-          taxonomy = parseCollectionTaxonomy(obs);
-        }
-      }
-      return serializeCollectionEntry(entry, coverUrl, {
-        sightingCount: counts.get(entry.taxonKey) ?? 0,
-        alertIntroduced: alertedTaxa.has(entry.taxonKey),
-        listJurisdiction: listedTaxa.has(entry.taxonKey),
-        taxonomy,
-      });
-    }),
-  );
+  const coverFor = await coversForEntries(user.id, rows, false);
+  const payload = rows.map(entry => {
+    const { coverUrl, taxonomy } = coverFor(entry);
+    return serializeCollectionEntry(entry, coverUrl, {
+      sightingCount: counts.get(entry.taxonKey) ?? 0,
+      alertIntroduced: alertedTaxa.has(entry.taxonKey),
+      taxonomy,
+    });
+  });
 
-  return c.json({ entries: payload });
+  return c.json({ entries: payload, browseCatalogue: true });
 });
 
 collectionRoutes.get("/pets", async (c) => {
@@ -274,32 +197,34 @@ collectionRoutes.get("/pets", async (c) => {
 
   const alertedTaxa = await introducedTaxonKeys(user.id, true);
   const plates = await petPlateExtras(user.id, rows);
-  const payload = await Promise.all(
-    rows.map(async (entry) => {
-      let coverUrl: string | null = null;
-      let taxonomy = null;
-      if (entry.coverObservationId) {
-        const obs = await db.query.observations.findFirst({
-          where: eq(observations.id, entry.coverObservationId),
-        });
-        if (obs) {
-          coverUrl = observationDisplayUrl(obs.displayPath);
-          taxonomy = parseCollectionTaxonomy(obs);
-        }
-      }
-      const plate = plates.get(entry.taxonKey);
-      return serializePetCollectionEntry(entry, coverUrl, {
-        taxonomy,
-        alertIntroduced: alertedTaxa.has(entry.taxonKey),
-        sightingCount: plate?.sightingCount ?? 0,
-        faces: plate?.faces ?? (coverUrl ? [coverUrl] : []),
-        breeds: plate?.breeds ?? [],
-      });
-    }),
-  );
+  const coverFor = await coversForEntries(user.id, rows, true);
+  const payload = rows.map(entry => {
+    const { coverUrl, taxonomy } = coverFor(entry);
+    const plate = plates.get(entry.taxonKey);
+    return serializePetCollectionEntry(entry, coverUrl, {
+      taxonomy,
+      alertIntroduced: alertedTaxa.has(entry.taxonKey),
+      sightingCount: plate?.sightingCount ?? 0,
+      faces: plate?.faces ?? (coverUrl ? [coverUrl] : []),
+      breeds: plate?.breeds ?? [],
+    });
+  });
 
   return c.json({ entries: payload });
 });
+
+// Old bookmarks may now point to a merged card on either track. Never redirect across accounts.
+async function replacement(userId: string, id: string, form: "O" | "D") {
+  const mapping = await db.query.collectionRedirects.findFirst({
+    where: and(eq(collectionRedirects.userId, userId), eq(collectionRedirects.oldId, id),
+      eq(collectionRedirects.oldForm, form)),
+  });
+  if (!mapping) return null;
+  const table = mapping.identity === "D" ? petCollectionEntries : collectionEntries;
+  const [target] = await db.select({ id: table.id }).from(table)
+    .where(and(eq(table.userId, userId), eq(table.taxonKey, mapping.taxonKey)));
+  return target ? { id: target.id, identity: mapping.identity } : null;
+}
 
 collectionRoutes.get("/pets/:id", async (c) => {
   const user = c.get("user");
@@ -308,6 +233,8 @@ collectionRoutes.get("/pets/:id", async (c) => {
     where: and(eq(petCollectionEntries.id, id), eq(petCollectionEntries.userId, user.id)),
   });
   if (!row) {
+    const redirect = await replacement(user.id, id, "D");
+    if (redirect) return c.json({ redirect });
     const err = apiError("not found", 404);
     return c.json(err.body, err.status);
   }
@@ -321,24 +248,16 @@ collectionRoutes.get("/pets/:id", async (c) => {
     return c.json(err.body, err.status);
   }
 
-  let coverUrl: string | null = null;
-  let taxonomy = null;
-  if (entry.coverObservationId) {
-    const cover = await db.query.observations.findFirst({
-      where: eq(observations.id, entry.coverObservationId),
-    });
-    if (cover) {
-      coverUrl = observationDisplayUrl(cover.displayPath);
-      taxonomy = parseCollectionTaxonomy(cover);
-    }
-  }
-
+  const coverFor = await coversForEntries(user.id, [entry], true);
+  const { coverUrl, taxonomy } = coverFor(entry);
+  const sightings = await sightingsForTaxon(user.id, entry.taxonKey, true);
   return c.json({
     entry: serializePetCollectionEntry(entry, coverUrl, {
       taxonomy,
+      sightingCount: sightings.length,
       alertIntroduced: await taxonHasIntroducedAlert(user.id, entry.taxonKey, true),
     }),
-    sightings: await sightingsForTaxon(user.id, entry.taxonKey, true),
+    sightings,
   });
 });
 
@@ -349,6 +268,8 @@ collectionRoutes.get("/:id", async (c) => {
     where: and(eq(collectionEntries.id, id), eq(collectionEntries.userId, user.id)),
   });
   if (!row) {
+    const redirect = await replacement(user.id, id, "O");
+    if (redirect) return c.json({ redirect });
     const err = apiError("not found", 404);
     return c.json(err.body, err.status);
   }
@@ -362,27 +283,15 @@ collectionRoutes.get("/:id", async (c) => {
     return c.json(err.body, err.status);
   }
 
-  let coverUrl: string | null = null;
-  let taxonomy = null;
-  if (entry.coverObservationId) {
-    const cover = await db.query.observations.findFirst({
-      where: eq(observations.id, entry.coverObservationId),
-    });
-    if (cover) {
-      coverUrl = observationDisplayUrl(cover.displayPath);
-      taxonomy = parseCollectionTaxonomy(cover);
-    }
-  }
-
-  const alerted = await taxonHasIntroducedAlert(user.id, entry.taxonKey, false);
-  const listed = await hasListedTaxonForUser(user.id, entry.taxonKey, false);
-
+  const coverFor = await coversForEntries(user.id, [entry], false);
+  const { coverUrl, taxonomy } = coverFor(entry);
+  const sightings = await sightingsForTaxon(user.id, entry.taxonKey, false);
   return c.json({
     entry: serializeCollectionEntry(entry, coverUrl, {
-      alertIntroduced: Boolean(alerted),
-      listJurisdiction: listed,
       taxonomy,
+      sightingCount: sightings.length,
+      alertIntroduced: await taxonHasIntroducedAlert(user.id, entry.taxonKey, false),
     }),
-    sightings: await sightingsForTaxon(user.id, entry.taxonKey, false),
+    sightings,
   });
 });

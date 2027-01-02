@@ -23,7 +23,7 @@ import {
   collectibleRankFromTier,
   scoreFromScale,
   type ScaleItems,
-} from "../src/rarity/scale-rubric.js";
+} from "./legacy-scale-rubric.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const outDir = join(root, "out");
